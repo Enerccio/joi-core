@@ -29,6 +29,7 @@ import com.github.enerccio.joi.domain.model.impl.settings.JoiUserSetting;
 import com.github.enerccio.joi.domain.persona.JoiPromptField;
 import com.github.enerccio.joi.domain.service.ChatMessageService;
 import com.github.enerccio.joi.domain.service.JoiService;
+import com.github.enerccio.joi.domain.service.JoiWorkspaceService;
 import com.github.enerccio.joi.domain.service.PersonaService;
 import com.github.enerccio.joi.domain.service.SummarizerService;
 import com.github.enerccio.joi.domain.service.SummaryService;
@@ -132,6 +133,8 @@ public class SummarizerServiceImpl implements SummarizerService, InitializingBea
     private User currentUser;
     @Autowired
     private PrivacyService privacyService;
+    @Autowired
+    private JoiWorkspaceService workspaceService;
     @Autowired
     private Conversations conversations;
     @Autowired
@@ -359,6 +362,9 @@ public class SummarizerServiceImpl implements SummarizerService, InitializingBea
             chatMessageService.deleteMessages(joi, gone.stream().map(ChatMessage::getId).toList());
             changed(joi.getId());
             if (!gone.isEmpty()) {
+                // the files that came with the messages; one she only changed stays as it is
+                workspaceService.delete(joi, conversations.memoryScope(joi, first.getConversation()),
+                        gone.stream().flatMap(message -> message.ownFilePaths().stream()).distinct().toList());
                 chatService.takenBack(first);
             }
             return gone;
@@ -945,7 +951,7 @@ public class SummarizerServiceImpl implements SummarizerService, InitializingBea
                 }
                 ChatMessage message = ((PrivacyNotes.Said) piece).message();
                 String when = config.text().moment(message.getSentAt().toInstant());
-                if (StringUtils.isNotBlank(message.getInput()) || !message.imageUuids().isEmpty()) {
+                if (StringUtils.isNotBlank(message.getInput()) || !message.imageUuids().isEmpty() || !message.sentFilePaths().isEmpty()) {
                     out.append('[').append(when).append("] ");
                     if (message.getType() == ChatMessageType.EVENT) {
                         out.append("(event").append(StringUtils.isBlank(message.getEventKind()) ? "" : " " + message.getEventKind()).append(") ");
@@ -957,6 +963,9 @@ public class SummarizerServiceImpl implements SummarizerService, InitializingBea
                     List<String> notes = message.imageNoteTexts();
                     for (int i = 0; i < message.imageUuids().size(); i++) {
                         out.append(" [attached an image").append(i < notes.size() && StringUtils.isNotBlank(notes.get(i)) ? ": " + notes.get(i).strip() : "").append(']');
+                    }
+                    for (String path : message.sentFilePaths()) {
+                        out.append(" [sent the file ").append(path).append(']');
                     }
                     out.append('\n');
                 }

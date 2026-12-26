@@ -18,6 +18,7 @@ import com.github.enerccio.joi.domain.templates.DeliveryLostTemplateData;
 import com.github.enerccio.joi.domain.service.MemoryService;
 import com.github.enerccio.joi.domain.service.SummarizerService;
 import com.github.enerccio.joi.domain.templates.RecalledMemoriesTemplateData;
+import com.github.enerccio.joi.domain.templates.SentFilesTemplateData;
 import com.github.enerccio.joi.domain.chat.turn.TurnController;
 import com.github.enerccio.joi.domain.chat.turn.TurnEvents;
 import com.github.enerccio.joi.domain.chat.turn.TurnStepBase;
@@ -112,10 +113,10 @@ public class PayloadStep extends TurnStepBase {
                 continue;
             }
             ChatMessage earlier = ((PrivacyNotes.Said) piece).message();
-            if (StringUtils.isNotBlank(earlier.getInput()) || !earlier.imageUuids().isEmpty() || hiddenNotes != null) {
+            if (StringUtils.isNotBlank(earlier.getInput()) || !earlier.imageUuids().isEmpty() || !earlier.sentFilePaths().isEmpty() || hiddenNotes != null) {
                 // an image is in the message the same way in every prompt that holds it: the file as it was kept, or the note written once
                 // a long web result she was told (a task's event) is a note after its turn: ResultBlocks.brief, the same note every time
-                String sent = MessageStamps.stamped(personaService, joi, join(hiddenNotes, ResultBlocks.brief(StringUtils.defaultString(earlier.getInput()))),
+                String sent = MessageStamps.stamped(personaService, joi, join(hiddenNotes, join(ResultBlocks.brief(StringUtils.defaultString(earlier.getInput())), sentFiles(joi, user, earlier.sentFilePaths()))),
                         earlier.getSentAt(), previous, first, user, words);
                 // what stood after the words when it was sent, where the application keeps it
                 payload.add(withImages(LLMChatMessage.of(LLMRole.USER, StringUtils.isBlank(earlier.getAddition()) ? sent : sent + "\n" + earlier.getAddition()),
@@ -136,7 +137,7 @@ public class PayloadStep extends TurnStepBase {
         // what was said now: its time line, and the memories that fit it after it (in the later prompts
         // only when the application keeps sent messages as they were; the always recalled ones are in the system prompt)
         String said = inputText(controller);
-        StringBuilder text = new StringBuilder(MessageStamps.stamped(personaService, joi, join(hiddenNotes, said), controller.getSent(), previous, first,
+        StringBuilder text = new StringBuilder(MessageStamps.stamped(personaService, joi, join(hiddenNotes, join(said, sentFiles(joi, user, controller.getInput().files()))), controller.getSent(), previous, first,
                 user, words));
         List<String> images = controller.getInput().images();
         List<String> notes = List.of();
@@ -177,10 +178,10 @@ public class PayloadStep extends TurnStepBase {
         controller.emitEvent(TurnEvents.AFTER_PREPARE_PAYLOAD, controller::next);
     }
 
-    /** The notes of the private messages left out, then the text; either alone when the other is null or blank. */
+    /** One text, then the other, such as the notes of the private messages left out and the words; either alone when the other is null or blank. */
     private static String join(String notes, String text) {
         if (StringUtils.isBlank(notes)) {
-            return text;
+            return StringUtils.isBlank(text) ? StringUtils.defaultString(notes, text) : text;
         }
         return StringUtils.isBlank(text) ? notes : notes + "\n" + text;
     }
@@ -279,6 +280,17 @@ public class PayloadStep extends TurnStepBase {
     @Override
     public TurnStepType getType() {
         return TurnStepType.PAYLOAD;
+    }
+
+    /** What she is told of the files the user sent with a message, null for none: where they are in her workspace, the same in every prompt. */
+    private String sentFiles(Joi joi, String user, List<String> paths) throws Exception {
+        if (paths.isEmpty()) {
+            return null;
+        }
+        SentFilesTemplateData data = new SentFilesTemplateData();
+        data.talkingTo(user);
+        data.setFiles(String.join(", ", paths));
+        return StringUtils.trimToNull(personaService.render(joi, JoiPromptField.SENT_FILES_NOTE, data));
     }
 
     private String deliveryLost(Joi joi, String user, String node) throws Exception {

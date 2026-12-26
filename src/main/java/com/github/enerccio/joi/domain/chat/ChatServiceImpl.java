@@ -239,7 +239,7 @@ public class ChatServiceImpl implements ChatService, InitializingBean, Disposabl
 
     @Override
     public CompletableFuture<Result> chat(Joi joi, TurnInput input, Listener listener) throws Exception {
-        if (input == null || (StringUtils.isBlank(input.text()) && input.images().isEmpty())) {
+        if (input == null || (StringUtils.isBlank(input.text()) && input.images().isEmpty() && input.files().isEmpty())) {
             throw new IllegalArgumentException("There is nothing to say");
         }
         Conversation conversation = input.conversation();
@@ -254,12 +254,15 @@ public class ChatServiceImpl implements ChatService, InitializingBean, Disposabl
         if (input.isEvent() && !input.images().isEmpty()) {
             throw new IllegalArgumentException("An event has no images");
         }
+        if (input.isEvent() && !input.files().isEmpty()) {
+            throw new IllegalArgumentException("An event has no files");
+        }
         List<String> images = checkImages(joi, input.images());
         TurnEngine engine = new TurnEngine(joi, ai,
                 new TurnInput(StringUtils.defaultString(input.text()).strip(), StringUtils.defaultIfBlank(input.node(), null), input.speak(),
                         input.pieces(), StringUtils.defaultIfBlank(input.eventKind(), null), images,
                         // a turn from no node is in the profile she was in last
-                        input.profile() != null ? input.profile() : profileService.last(joi), conversation),
+                        input.profile() != null ? input.profile() : profileService.last(joi), conversation, input.files()),
                 listener == null ? new Listener() {
                 } : listener, RequestContextHolder.getRequestAttributes());
         running.add(engine);

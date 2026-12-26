@@ -247,6 +247,12 @@ Privacy mode is on (since {{at}}): {{user}} asked that what is said now stays in
 [Your reply above may not have reached {{user}} whole: {{node}} lost its connection while it was being delivered. The whole reply is stored, and the app shows it again once it reconnects.]""";
     }
 
+    /** The note after the words of a message the user sent files with ({@code SentFilesTemplateData}). */
+    public String sentFilesNote() {
+        return """
+[{{user}} sent you a file with this message, or several. In your workspace now: {{files}}. Read it with read_file before you say anything about it; it reads a PDF as text too.]""";
+    }
+
     /** Pulls the facts worth remembering out of a conversation ({@code FactsTemplateData}). */
     public String factsPrompt() {
         return """

@@ -57,6 +57,30 @@ public final class JoiJavascriptLibrary {
                 """, upload.getElement());
     }
 
+    /**
+     * Files dropped on the field go to the upload, and pasted ones: with words in the clipboard only the images (a copied part of a table comes as
+     * words, too).
+     */
+    public static void takeFiles(Component field, Component upload) {
+        field.getElement().executeJs("""
+                const upload = $0;
+                const take = (files, event) => {
+                    if (files.length > 0) {
+                        event.preventDefault();
+                        upload.uploadFiles(files);
+                    }
+                };
+                this.addEventListener('paste', e => {
+                    const data = e.clipboardData;
+                    const files = Array.from((data && data.files) || []);
+                    const words = data && Array.from(data.types || []).includes('text/plain');
+                    take(words ? files.filter(f => f.type && f.type.startsWith('image/')) : files, e);
+                }, true);
+                this.addEventListener('dragover', e => { if (e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('Files')) { e.preventDefault(); } });
+                this.addEventListener('drop', e => take(Array.from((e.dataTransfer && e.dataTransfer.files) || []), e), true);
+                """, upload.getElement());
+    }
+
     /** A shift-click on the component doesn't select the page's text (it checks a range of messages instead). */
     public static void noShiftSelect(Component component) {
         component.getElement().executeJs("this.addEventListener('mousedown', e => { if (e.shiftKey) { e.preventDefault(); } });");

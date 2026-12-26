@@ -12,10 +12,12 @@ import com.github.enerccio.joi.domain.model.impl.Summary;
 import com.github.enerccio.joi.domain.service.ChatMessageService;
 import com.github.enerccio.joi.domain.service.ConversationService;
 import com.github.enerccio.joi.domain.service.JoiService;
+import com.github.enerccio.joi.domain.service.JoiWorkspaceService;
 import com.github.enerccio.joi.domain.service.MemoryService;
 import com.github.enerccio.joi.domain.service.SummarizerService;
 import com.github.enerccio.joi.domain.service.SummaryService;
 import com.github.enerccio.joi.domain.settings.FeaturesProvider;
+import com.github.enerccio.llm.commons.domain.service.agent.VirtualFileSystem;
 import com.github.enerccio.llm.commons.domain.service.inference.LLMChatMessage;
 import com.github.enerccio.llm.commons.domain.service.inference.LLMRole;
 import com.github.enerccio.llm.commons.test.PlatformTestBase;
@@ -101,6 +103,8 @@ class ConversationsTest extends PlatformTestBase {
     private SummarizerService summarizerService;
     @Autowired
     private MemoryService memoryService;
+    @Autowired
+    private JoiWorkspaceService workspaceService;
 
     private Joi joi;
     private Conversation alex;
@@ -287,6 +291,38 @@ class ConversationsTest extends PlatformTestBase {
         say(alex, "Good evening", "Hello again");
         assertThat(last().getPromptText()).contains("I keep bees", "Good evening").doesNotContain("boat", "Rosa");
         assertThat(chatMessageService.findLatest(joi, sam, 5)).hasSize(1);
+    }
+
+    @Test
+    void filesAreSentAndMadeInAConversationAndGoWithIt() throws Exception {
+        java.nio.file.Path source = java.nio.file.Files.writeString(java.nio.file.Files.createTempFile("sent", ".txt"), "Queen lost in hive 7");
+        String sent = workspaceService.receive(joi, "Alex", "hives.txt", source).toString();
+        java.nio.file.Files.delete(source);
+        VirtualFileSystem files = workspaceService.open(joi, "Alex", JoiWorkspaceService.Access.ALL);
+        files.writeText(files.parse("/kept.md"), "from before", false);
+
+        llm.enqueue(MockLLMResponse.toolCall("read_file", "{\"path\":\"/inbox/hives.txt\"}"),
+                MockLLMResponse.toolCall("write_file", "{\"path\":\"/plan.md\",\"content\":\"New queen\"}").andToolCall("append_file", "{\"path\":\"/kept.md\",\"content\":\"more\"}"),
+                MockLLMResponse.text("I wrote you a plan"));
+        // words are not needed with a file
+        ChatMessage first = chatService.chat(joi, new TurnInput("", null, false, false).in(alex).withFiles(List.of(sent)), null).get(30, TimeUnit.SECONDS).message();
+        assertThat(last().getPromptText()).contains("Alex sent you a file", "/inbox/hives.txt", "Queen lost in hive 7");
+        assertThat(first.sentFilePaths()).containsExactly("/inbox/hives.txt");
+        assertThat(first.madeFilePaths()).containsExactlyInAnyOrder("/plan.md", "/kept.md");
+        assertThat(first.ownFilePaths()).containsExactly("/inbox/hives.txt", "/plan.md");
+        assertThat(files.readText(files.parse("/plan.md"))).isEqualTo("New queen");
+
+        say(alex, "Thanks", "Any time");
+        assertThat(last().getPromptText()).contains("Alex sent you a file");
+        // another conversation has neither the message nor the files
+        llm.enqueue(MockLLMResponse.toolCall("list_files", "{\"recursive\":true}"), MockLLMResponse.text("Nothing here"));
+        chatService.chat(joi, new TurnInput("What files do you have?", null, false, false).in(sam), null).get(30, TimeUnit.SECONDS);
+        assertThat(last().getPromptText()).doesNotContain("hives.txt", "plan.md");
+
+        summarizerService.takeBack(joi, first);
+        assertThat(files.stat(files.parse("/inbox/hives.txt"))).isNull();
+        assertThat(files.stat(files.parse("/plan.md"))).isNull();
+        assertThat(files.readText(files.parse("/kept.md"))).startsWith("from before");
     }
 
     @Test

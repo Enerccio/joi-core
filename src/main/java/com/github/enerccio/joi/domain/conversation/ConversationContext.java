@@ -36,7 +36,7 @@ public interface ConversationContext {
 
     /**
      * Which memories the conversation makes and sees: the ones of this scope and the ones of none. Null for all of them, and what she writes
-     * down then has none.
+     * down then has none. The files of her workspace are apart by it too: each scope has its own.
      */
     default String memoryScope(Joi joi, Conversation conversation) throws Exception {
         return null;

@@ -384,6 +384,20 @@ public class JoiLocalizationBundleEN extends TextBundleBase<J_L> {
         setValue(J_L.LABEL_FORMAT, "Format");
         setValue(J_L.LABEL_MAIN_FILE, "Main file");
         setValue(J_L.LABEL_FILES, "Files");
+        setValue(J_L.HELP_WORKSPACE_LIMITS, "Each assistant has a workspace of her own: files she keeps between her turns, which her tasks write into too. These limits are the same for every assistant (a size is in kilobytes). A value of 0 is the default.");
+        setValue(J_L.HELP_FILES_TAB, "Her workspace: the files she and her tasks keep. You can look at them, download, upload and delete them; she sees what you put here. "
+                + "The lock marks a file or folder private: she sees it only in privacy mode, and what she writes in privacy mode is private.");
+        setValue(J_L.LABEL_FILE_MAKE_PRIVATE, "Every model sees it. Click to make it private");
+        setValue(J_L.LABEL_FILE_MAKE_PUBLIC, "Private: she sees it only in privacy mode. Click to show it to every model");
+        setValue(J_L.LABEL_FILE_PRIVATE_FOLDER, "Private through its folder");
+        setValue(J_L.LABEL_WORKSPACE_LIMITS, "Workspace of an assistant");
+        setValue(J_L.LABEL_WORKSPACE_MAX_FILE, "Largest text file (KB)");
+        setValue(J_L.LABEL_WORKSPACE_MAX_TOTAL, "All the files together (KB)");
+        setValue(J_L.LABEL_WORKSPACE_MAX_FILES, "Number of files");
+        setValue(J_L.LABEL_WORKSPACE_MAX_IMAGE, "Largest image (KB)");
+        setValue(J_L.LABEL_WORKSPACE_MAX_ARCHIVE, "Largest zip file (KB)");
+        setValue(J_L.LABEL_SENT_FILES_NOTE, "Files with a message (the note after the words of a message the user sent files with)");
+        setValue(J_L.DESC_TEMPLATE_SENT_FILES, "The paths of the files in her workspace, with commas between them.");
         setValue(J_L.LABEL_UPLOAD_3D_MODEL, "Upload a model");
         setValue(J_L.LABEL_REPLACE_3D_MODEL, "Replace the model");
         setValue(J_L.LABEL_CONVERSION, "Conversion to VRM");

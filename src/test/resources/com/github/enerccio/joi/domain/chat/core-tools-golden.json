@@ -1,6 +1,413 @@
 [
   {
     "function": {
+      "name": "append_file",
+      "description": "Adds text to the end of a file of your workspace; the file is created when it does not exist. Add the line breaks you need to the text.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "Path of the file"
+          },
+          "content": {
+            "type": "string",
+            "description": "The text to add, or @file:/path (the whole value) to add the contents of another file of your workspace, or @result / @result:3 for a result of a command call"
+          }
+        },
+        "required": [
+          "path",
+          "content"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "type": "function"
+  },
+  {
+    "function": {
+      "name": "copy_file",
+      "description": "Copies a file or a folder of your workspace, with everything in it. The target must not exist yet; the folders above it are created. The copy counts against the limits of the workspace. To keep a version of your notes before you change them, copy the folder.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "description": "Path of the file or folder to copy"
+          },
+          "to": {
+            "type": "string",
+            "description": "The path of the copy, for example /backup/notes"
+          }
+        },
+        "required": [
+          "from",
+          "to"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "type": "function"
+  },
+  {
+    "function": {
+      "name": "delete_file",
+      "description": "Deletes a file or a folder of your workspace. A folder that is not empty is deleted only with recursive true, with everything in it. This cannot be undone.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "Path of the file or folder"
+          },
+          "recursive": {
+            "type": "boolean",
+            "description": "true deletes a folder with everything in it, default false"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "type": "function"
+  },
+  {
+    "function": {
+      "name": "grep_files",
+      "description": "Searches the files of your workspace for a text or a regular expression and lists the matching lines as path:line: text. Searches one file, or all the files below a folder.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "pattern": {
+            "type": "string",
+            "description": "What to look for; a regular expression when regex is true, otherwise the text as it is"
+          },
+          "path": {
+            "type": "string",
+            "description": "File or folder to search, default / (everything)"
+          },
+          "regex": {
+            "type": "boolean",
+            "description": "true reads the pattern as a regular expression (Java syntax), default false"
+          },
+          "ignore_case": {
+            "type": "boolean",
+            "description": "true ignores the case of the letters, default false"
+          },
+          "glob": {
+            "type": "string",
+            "description": "Search only the files whose name matches this pattern, for example *.md or chapters/*.md; the same patterns as in list_files. Used when path is a folder"
+          }
+        },
+        "required": [
+          "pattern"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "type": "function"
+  },
+  {
+    "function": {
+      "name": "list_files",
+      "description": "Lists the files and folders of your workspace, the notes and files you keep between runs. Shows each path with its size. /checkpoints lists the checkpoints of this run. With glob it finds the files by name instead.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "Folder to list, default /"
+          },
+          "recursive": {
+            "type": "boolean",
+            "description": "true lists everything below the folder too, default false"
+          },
+          "glob": {
+            "type": "string",
+            "description": "A name pattern: lists only what matches, at any depth below the folder. * is any characters, ? one character, {md,txt} one of the words, [a-c] one of the letters; the case does not matter. *.md matches by name, chapters/*.md by the path below the folder, **/*.md in all the folders"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "type": "function"
+  },
+  {
+    "function": {
+      "name": "merge_files",
+      "description": "Joins several files of your workspace into one file, without the text going through you. The target is created, or replaced when it exists. Use it to put notes together into one document; to add one file to another use append_file with @file:/path.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "paths": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The files to join, in this order. The last name of a path can be a pattern with * or ?, for example /chapters/*.md: it stands for the files of that folder in the order of their names (the target itself is left out)"
+          },
+          "target": {
+            "type": "string",
+            "description": "Path of the file to make"
+          },
+          "delimiter": {
+            "type": "string",
+            "description": "The text put between the files, exactly as written, default one line break"
+          }
+        },
+        "required": [
+          "paths",
+          "target"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "type": "function"
+  },
+  {
+    "function": {
+      "name": "move_file",
+      "description": "Moves or renames a file or a folder of your workspace. The target must not exist yet; the folders above it are created.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "description": "Path of the file or folder to move"
+          },
+          "to": {
+            "type": "string",
+            "description": "The new path, for example /notes/old/plot.md"
+          }
+        },
+        "required": [
+          "from",
+          "to"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "type": "function"
+  },
+  {
+    "function": {
+      "name": "read_file",
+      "description": "Reads a text file of your workspace. A long file is read in parts: pass start_line and end_line, the result says which lines it shows and where to go on.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "Path of the file, for example /notes/plot.md"
+          },
+          "start_line": {
+            "type": "integer",
+            "description": "First line to read, counted from 1, default 1"
+          },
+          "end_line": {
+            "type": "integer",
+            "description": "Last line to read, default the end of the file"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "type": "function"
+  },
+  {
+    "function": {
+      "name": "regex_replace_in_file",
+      "description": "Replaces every match of a regular expression (Java syntax) in a file of your workspace. The replacement can use groups of the pattern as $1, $2; write \\$ for a dollar sign. Fails when nothing matches. When path is a folder, it does that in all the text files below it (only those that match glob, when given) and reports 'path: n replacements' per file; that is a dry run unless you pass dry_run false, and all or nothing: if one file can't be changed none is.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "Path of the file, or of a folder to change all the files below it"
+          },
+          "pattern": {
+            "type": "string",
+            "description": "The regular expression; ^ and $ match at every line"
+          },
+          "replacement": {
+            "type": "string",
+            "description": "The replacement; empty removes the matches"
+          },
+          "dry_run": {
+            "type": "boolean",
+            "description": "true only reports what would change and changes nothing. Default false for a file, true for a folder"
+          },
+          "max_files": {
+            "type": "integer",
+            "description": "For a folder: the most files that may change, default 100; when more would, nothing changes and you are told how many"
+          },
+          "glob": {
+            "type": "string",
+            "description": "For a folder: change only the files whose name matches this pattern, for example *.md or chapters/*.md; the same patterns as in list_files"
+          }
+        },
+        "required": [
+          "path",
+          "pattern",
+          "replacement"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "type": "function"
+  },
+  {
+    "function": {
+      "name": "replace_in_file",
+      "description": "Replaces a piece of text in a file of your workspace with another. old_text has to be in the file exactly once, character for character with its spaces and line breaks; include enough of the lines around it to make it unique. Read the file first when you are not sure of the exact text. When path is a folder, it replaces every occurrence of old_text in all the text files below it (only those that match glob, when given) and reports 'path: n replacements' per file; that is a dry run unless you pass dry_run false, and all or nothing: if one file can't be changed none is.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "Path of the file, or of a folder to change all the files below it"
+          },
+          "old_text": {
+            "type": "string",
+            "description": "The text to replace, exactly as in the file"
+          },
+          "new_text": {
+            "type": "string",
+            "description": "The text that takes its place; empty removes the old text"
+          },
+          "dry_run": {
+            "type": "boolean",
+            "description": "true only reports what would change and changes nothing. Default false for a file, true for a folder"
+          },
+          "max_files": {
+            "type": "integer",
+            "description": "For a folder: the most files that may change, default 100; when more would, nothing changes and you are told how many"
+          },
+          "glob": {
+            "type": "string",
+            "description": "For a folder: change only the files whose name matches this pattern, for example *.md or chapters/*.md; the same patterns as in list_files"
+          }
+        },
+        "required": [
+          "path",
+          "old_text",
+          "new_text"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "type": "function"
+  },
+  {
+    "function": {
+      "name": "unzip_file",
+      "description": "Unpacks a zip file of your workspace (for example one the user uploaded) into a new folder. The folders inside are made; the files that are kept are text files, images and zip files (a zip file inside is stored, not unpacked), the others are left out and listed in the result. All or nothing: the archive is refused when it has more files or bytes than the workspace has room for, a name that leads out of the folder, or is a zip bomb. Afterwards list_files shows what is in the folder.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "Path of the zip file, for example /uploads/notes.zip"
+          },
+          "target": {
+            "type": "string",
+            "description": "The folder to unpack into; it must not exist yet. Default: the path of the zip file without .zip, so /uploads/notes.zip is unpacked into /uploads/notes"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "type": "function"
+  },
+  {
+    "function": {
+      "name": "write_file",
+      "description": "Creates a text file in your workspace, or replaces it whole. The folders on the way are created. To change a part of a file use replace_in_file, to add to its end use append_file.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "Path of the file, for example /notes/plot.md"
+          },
+          "content": {
+            "type": "string",
+            "description": "The whole new content of the file, or @file:/path (the whole value) to copy the contents of another file of your workspace, or @result / @result:3 for the whole result of a command call"
+          }
+        },
+        "required": [
+          "path",
+          "content"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "type": "function"
+  },
+  {
+    "function": {
+      "name": "list_chat_images",
+      "description": "Lists the images the user sent you in the chat, the newest first, each with a number, when it was sent and the words it came with. Use it to find an image they sent earlier; save_chat_image puts one of them in your workspace.",
+      "parameters": {
+        "type": "object",
+        "properties": {}
+      }
+    },
+    "type": "function"
+  },
+  {
+    "function": {
+      "name": "save_chat_image",
+      "description": "Saves an image the user sent you in the chat (the one they just sent, or an earlier one, see list_chat_images) as a file in your workspace, so you keep it. It is a JPEG, scaled down if it was large.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "Where to save it in your workspace, a JPEG file name, for example /images/cat.jpg."
+          },
+          "image": {
+            "type": "integer",
+            "description": "The number of the image in list_chat_images; the newest one when left out."
+          }
+        },
+        "required": [
+          "path"
+        ]
+      }
+    },
+    "type": "function"
+  },
+  {
+    "function": {
+      "name": "view_image",
+      "description": "Looks at an image file of your workspace (PNG, JPEG, GIF or WebP): the picture is shown to you in the message that follows this result. A large image is scaled down, a GIF shows its first frame. Only the last few images you looked at stay in front of you, look again at one you need later. read_file does not open images; the user puts images in the workspace with the Upload button.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "Path of the image, for example /refs/map.png"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "type": "function"
+  },
+  {
+    "function": {
       "name": "change_body_part",
       "description": "Changes a part of your own body (take it off, put it on, change what it is like), the way you choose: use it when you feel like it, as often as it suits your mood and what is going on, and when the user asks and you agree. The change is made at once and the user sees it.",
       "parameters": {

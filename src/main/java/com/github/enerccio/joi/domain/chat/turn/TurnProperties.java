@@ -41,6 +41,8 @@ public final class TurnProperties {
     public static final String MEMORIES_MADE = "joi.memories-made";
     /** What was put after the words of the newest message ({@code String}: the state of her body, the memories that fit), set by the payload. */
     public static final String ADDITION = "joi.addition";
+    /** What the turn writes in her workspace ({@code MadeFiles}), from when her functions are collected; its message says which files. */
+    public static final String FILES_MADE = "joi.filesMade";
     /** The pictures of her tools' results shown to her in this turn ({@code List<String>} of image uuids), kept with her message. */
     public static final String TOOL_IMAGES = "joi.toolImages";
     /**

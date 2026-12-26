@@ -19,10 +19,11 @@ import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Configurable;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Administration → App settings: what the administrator decides for everybody ({@link JoiAppSettings}, and what the application adds,
+ * Administration → App settings: what the administrator decides for everybody ({@link JoiAppSettings}, the limits of the workspaces, and what the application adds,
  * {@link SettingsFieldsContributor}).
  */
 @Configurable
@@ -49,7 +50,8 @@ public class AppSettingsPanel {
 
         VerticalLayout layout = new VerticalLayout(help, usersMayUseLocalServers);
         layout.setWidthFull();
-        added = contributors.appFields();
+        added = new ArrayList<>(List.of(new WorkspaceLimitFields()));
+        added.addAll(contributors.appFields());
         for (SettingsFieldsContributor.AppFields fields : added) {
             layout.add(fields.create());
         }

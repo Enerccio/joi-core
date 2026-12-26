@@ -181,6 +181,9 @@
     <bean class="com.github.enerccio.joi.domain.chat.ExpressionTools" />
 
     <!-- she writes down and looks up what she remembers -->
+    <!-- her files: a workspace for each scope of her conversations, and her functions to it -->
+    <bean class="com.github.enerccio.joi.domain.service.impl.JoiWorkspaceServiceImpl" />
+    <bean class="com.github.enerccio.joi.domain.chat.WorkspaceTools" />
     <bean class="com.github.enerccio.joi.domain.chat.MemoryTools" />
     <bean class="com.github.enerccio.joi.domain.chat.PrivacyTools" />
 

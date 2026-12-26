@@ -15,6 +15,7 @@ import com.github.enerccio.joi.domain.templates.PartRequestTemplateData;
 import com.github.enerccio.joi.domain.templates.PeriodSummaryTemplateData;
 import com.github.enerccio.joi.domain.templates.PrivacyTemplateData;
 import com.github.enerccio.joi.domain.templates.RecalledMemoriesTemplateData;
+import com.github.enerccio.joi.domain.templates.SentFilesTemplateData;
 import com.github.enerccio.joi.domain.templates.SelfImageTemplateData;
 import com.github.enerccio.joi.domain.templates.SummaryEventTemplateData;
 import com.github.enerccio.joi.domain.templates.SummaryTemplateData;
@@ -75,7 +76,9 @@ public enum JoiPromptField implements PromptField {
     PART_REQUEST_EVENT(2700, "partRequestEvent", PartRequestTemplateData.class, J_L.LABEL_PART_REQUEST_EVENT,
             PersonaAttributes::getPartRequestEvent, PersonaAttributes::setPartRequestEvent, JoiDefaults::partRequestEvent),
     DELIVERY_LOST_NOTE(3400, "deliveryLostNote", DeliveryLostTemplateData.class, J_L.LABEL_DELIVERY_LOST_NOTE,
-            PersonaAttributes::getDeliveryLostNote, PersonaAttributes::setDeliveryLostNote, JoiDefaults::deliveryLostNote);
+            PersonaAttributes::getDeliveryLostNote, PersonaAttributes::setDeliveryLostNote, JoiDefaults::deliveryLostNote),
+    SENT_FILES_NOTE(3500, "sentFilesNote", SentFilesTemplateData.class, J_L.LABEL_SENT_FILES_NOTE,
+            PersonaAttributes::getSentFilesNote, PersonaAttributes::setSentFilesNote, JoiDefaults::sentFilesNote);
 
     private final Definition definition;
 

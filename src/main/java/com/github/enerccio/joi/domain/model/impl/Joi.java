@@ -322,6 +322,11 @@ public class Joi extends ExtendableEntity implements PersonaAttributes {
     @Transient
     private String deliveryLostNote;
 
+    /** The note after the words of a message with files; null for the next one in the chain. */
+    @ExtendedAttribute
+    @Transient
+    private String sentFilesNote;
+
     /** Her alerts, JSON ({@code domain/alerts/Alerts}: a list of {@code Alert}); null for none. */
     @ExtendedAttribute
     @Transient
@@ -788,6 +793,14 @@ public class Joi extends ExtendableEntity implements PersonaAttributes {
 
     public void setDeliveryLostNote(String deliveryLostNote) {
         this.deliveryLostNote = deliveryLostNote;
+    }
+
+    public String getSentFilesNote() {
+        return sentFilesNote;
+    }
+
+    public void setSentFilesNote(String sentFilesNote) {
+        this.sentFilesNote = sentFilesNote;
     }
 
     public String getProfiles() {

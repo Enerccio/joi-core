@@ -33,6 +33,7 @@ class CorePromptTemplatesTest extends PromptTemplatesTestBase {
         TEMPLATES.put("imageDescriptionPrompt", "Describing an image of the user (the request to a model that can see, for a chat model that cannot)");
         TEMPLATES.put("partRequestEvent", "Asked to change a part (the event when her personality lets her decide on it)");
         TEMPLATES.put("deliveryLostNote", "A reply cut off (the note before the next message when a device lost its connection while her reply was delivered)");
+        TEMPLATES.put("sentFilesNote", "Files with a message (the note after the words of a message the user sent files with)");
     }
 
     CorePromptTemplatesTest() {

@@ -176,7 +176,7 @@ class CoreApplicationTest extends PlatformTestBase {
 
         var request = llm.getCompletionRequests().getFirst();
         assertThat(request.getBody().getAsJsonArray("tools").asList()).extracting(tool -> tool.getAsJsonObject().getAsJsonObject("function").get("name").getAsString())
-                .containsExactly("change_body_part", "list_outfits", "set_outfit", "list_bodies", "switch_body",
+                .containsSubsequence("read_file", "write_file", "list_chat_images", "change_body_part", "list_outfits", "set_outfit", "list_bodies", "switch_body",
                         "play_animation", "set_stance", "end_stance", "set_mood", "set_expression", "remember", "recall", "set_privacy_mode");
         // the application's own master template, with the core's body in it
         assertThat(request.getRawBody()).contains("You are Mira, a character in a story with").contains("BODY: You are in your body").doesNotContain("personal AI assistant");

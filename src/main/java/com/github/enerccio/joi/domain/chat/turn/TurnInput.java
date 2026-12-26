@@ -14,12 +14,20 @@ import java.util.List;
  *                  for the user's words; stored as an event message
  * @param conversation the conversation it is said in, null for the only one of the character
  * @param images    the uuids of the images the user sent with the words (see {@code ChatImageService}), empty for none; never for an event
+ * @param files     the paths of the files the user sent with the words, in her workspace ({@code JoiWorkspaceService.receive}), empty for none; never
+ *                  for an event
  */
 public record TurnInput(String text, String node, boolean speak, boolean pieces, String eventKind, List<String> images, String profile,
-                        Conversation conversation) {
+                        Conversation conversation, List<String> files) {
 
     public TurnInput {
         images = images == null ? List.of() : List.copyOf(images);
+        files = files == null ? List.of() : List.copyOf(files);
+    }
+
+    public TurnInput(String text, String node, boolean speak, boolean pieces, String eventKind, List<String> images, String profile,
+                     Conversation conversation) {
+        this(text, node, speak, pieces, eventKind, images, profile, conversation, List.of());
     }
 
     /** In the only conversation of the character. */
@@ -29,7 +37,12 @@ public record TurnInput(String text, String node, boolean speak, boolean pieces,
 
     /** The same, said in the conversation; null for the only one of the character. */
     public TurnInput in(Conversation conversation) {
-        return new TurnInput(text, node, speak, pieces, eventKind, images, profile, conversation);
+        return new TurnInput(text, node, speak, pieces, eventKind, images, profile, conversation, files);
+    }
+
+    /** The same, with files the user sent. */
+    public TurnInput withFiles(List<String> files) {
+        return new TurnInput(text, node, speak, pieces, eventKind, images, profile, conversation, files);
     }
 
     /** What an event or a message without images asks for. */
@@ -43,7 +56,7 @@ public record TurnInput(String text, String node, boolean speak, boolean pieces,
 
     /** The same, from a node in this profile (see {@code ProfileService}); null for the default one. */
     public TurnInput withProfile(String profile) {
-        return new TurnInput(text, node, speak, pieces, eventKind, images, profile, conversation);
+        return new TurnInput(text, node, speak, pieces, eventKind, images, profile, conversation, files);
     }
 
     /** The user's words. */

@@ -30,7 +30,7 @@ public final class MessageTokens {
     public static int of(ChatMessage message) {
         // as her prompts show it: a long web result is a note there (ResultBlocks.brief)
         long chars = StringUtils.length(ResultBlocks.brief(message.getInput())) + StringUtils.length(message.getAddition())
-                + StringUtils.length(message.getResponse());
+                + StringUtils.length(message.getResponse()) + StringUtils.length(message.getSentFiles());
         for (ToolUsage usage : ToolUsage.fromJson(message.getToolCalls())) {
             if (usage.kept()) {
                 chars += StringUtils.length(usage.name()) + StringUtils.length(usage.arguments()) + StringUtils.length(ResultBlocks.brief(usage.result()));

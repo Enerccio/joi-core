@@ -118,6 +118,24 @@ public class ChatMessage extends ExtendableEntity {
     @Transient
     private Long imageTokens;
 
+    /**
+     * The files the user sent with the words, as their paths in her workspace (JSON array, in the order sent), null for none. She is told of them
+     * after the words, in every prompt that holds the message ({@code JoiPromptField.SENT_FILES_NOTE}).
+     */
+    @ExtendedAttribute
+    @Transient
+    private String sentFiles;
+
+    /** The files she made or changed in her workspace in this turn, as their paths (JSON array), null for none; shown with her reply. */
+    @ExtendedAttribute
+    @Transient
+    private String madeFiles;
+
+    /** Those of {@link #madeFiles} that were not there before: they go when the message is taken back. */
+    @ExtendedAttribute
+    @Transient
+    private String newFiles;
+
     @ExtendedAttribute
     @Fulltextable
     @Transient
@@ -309,6 +327,47 @@ public class ChatMessage extends ExtendableEntity {
 
     public void setToolImages(String toolImages) {
         this.toolImages = toolImages;
+    }
+
+    public String getSentFiles() {
+        return sentFiles;
+    }
+
+    public void setSentFiles(String sentFiles) {
+        this.sentFiles = sentFiles;
+    }
+
+    public String getMadeFiles() {
+        return madeFiles;
+    }
+
+    public void setMadeFiles(String madeFiles) {
+        this.madeFiles = madeFiles;
+    }
+
+    public String getNewFiles() {
+        return newFiles;
+    }
+
+    public void setNewFiles(String newFiles) {
+        this.newFiles = newFiles;
+    }
+
+    /** The paths of the files the user sent with the message; empty for none. */
+    public java.util.List<String> sentFilePaths() {
+        return jsonStrings(sentFiles);
+    }
+
+    /** The paths of the files she made or changed in the turn; empty for none. */
+    public java.util.List<String> madeFilePaths() {
+        return jsonStrings(madeFiles);
+    }
+
+    /** The paths of the files that came with the message: what the user sent and what she made anew. */
+    public java.util.List<String> ownFilePaths() {
+        java.util.List<String> own = new java.util.ArrayList<>(jsonStrings(sentFiles));
+        own.addAll(jsonStrings(newFiles));
+        return own;
     }
 
     /** The uuids of the pictures her tools brought in the turn, in the order they came; empty for none. */

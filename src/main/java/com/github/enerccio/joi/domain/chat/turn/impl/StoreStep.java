@@ -2,6 +2,7 @@ package com.github.enerccio.joi.domain.chat.turn.impl;
 
 import com.github.enerccio.joi.domain.service.MemoryService;
 import com.github.enerccio.joi.domain.settings.CoreFeatures;
+import com.github.enerccio.joi.domain.chat.MadeFiles;
 import com.github.enerccio.joi.domain.chat.ToolUsage;
 import com.github.enerccio.joi.domain.chat.turn.TurnController;
 import com.github.enerccio.joi.domain.chat.turn.TurnEvents;
@@ -79,6 +80,11 @@ public class StoreStep extends TurnStepBase {
             @SuppressWarnings("unchecked")
             List<String> toolImages = (List<String>) controller.getProperties().get(TurnProperties.TOOL_IMAGES);
             message.setToolImages(toolImages == null || toolImages.isEmpty() ? null : ChatMessage.toJson(toolImages));
+            message.setSentFiles(ChatMessage.toJson(controller.getInput().files()));
+            if (controller.getProperties().get(TurnProperties.FILES_MADE) instanceof MadeFiles made) {
+                message.setMadeFiles(ChatMessage.toJson(made.made()));
+                message.setNewFiles(ChatMessage.toJson(made.created()));
+            }
             message.setMood(controller.getMood().key());
             message.setModelUsed(controller.getAi().getName());
             message.setPrivateMode(Boolean.TRUE.equals(controller.getProperties().get(TurnProperties.PRIVATE)));

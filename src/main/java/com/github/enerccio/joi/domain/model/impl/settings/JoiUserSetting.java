@@ -344,6 +344,11 @@ public class JoiUserSetting extends BaseUserSetting implements PersonaAttributes
     @Transient
     private String deliveryLostNote;
 
+    /** The note after the words of a message with files; null for the next one in the chain. */
+    @ExtendedAttribute
+    @Transient
+    private String sentFilesNote;
+
     public String getAssistantName() {
         return assistantName;
     }
@@ -697,6 +702,14 @@ public class JoiUserSetting extends BaseUserSetting implements PersonaAttributes
 
     public void setDeliveryLostNote(String deliveryLostNote) {
         this.deliveryLostNote = deliveryLostNote;
+    }
+
+    public String getSentFilesNote() {
+        return sentFilesNote;
+    }
+
+    public void setSentFilesNote(String sentFilesNote) {
+        this.sentFilesNote = sentFilesNote;
     }
 
     @Override

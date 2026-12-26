@@ -119,6 +119,19 @@
       <version>3.27.3</version>
       <scope>test</scope>
     </dependency>
+    <!-- the text of PDFs: a document in her workspace, converted page by page into a file (Apache 2.0) -->
+    <dependency>
+      <groupId>org.apache.pdfbox</groupId>
+      <artifactId>pdfbox</artifactId>
+      <version>3.0.8</version>
+      <exclusions>
+        <!-- Spring's spring-jcl gives the same API, as the platform does for its other libraries -->
+        <exclusion>
+          <groupId>commons-logging</groupId>
+          <artifactId>commons-logging</artifactId>
+        </exclusion>
+      </exclusions>
+    </dependency>
   </dependencies>
 
   <build>
