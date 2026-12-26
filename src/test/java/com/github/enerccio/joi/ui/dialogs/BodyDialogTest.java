@@ -3,6 +3,8 @@ package com.github.enerccio.joi.ui.dialogs;
 import com.github.enerccio.joi.domain.bodies.ModelFiles;
 import com.github.enerccio.joi.domain.bodies.UnityFixtures;
 import com.github.enerccio.joi.domain.collections.ChatMessageType;
+import com.github.enerccio.joi.domain.events.RecordingEventSink;
+import com.github.enerccio.joi.domain.events.RecordingEventSink.Reported;
 import com.vaadin.flow.component.AbstractField;
 import com.vaadin.flow.component.ComponentUtil;
 import com.github.enerccio.joi.domain.events.CharacterEvent;
@@ -11,12 +13,10 @@ import com.github.enerccio.joi.domain.model.impl.Body;
 import com.github.enerccio.joi.domain.model.impl.ChatMessage;
 import com.github.enerccio.joi.domain.model.impl.Joi;
 import com.github.enerccio.joi.domain.model.impl.Model;
-import com.github.enerccio.joi.domain.model.impl.QueuedEvent;
 import com.github.enerccio.joi.domain.service.BodyService;
 import com.github.enerccio.joi.domain.service.ChatMessageService;
 import com.github.enerccio.joi.domain.service.JoiService;
 import com.github.enerccio.joi.domain.service.ModelService;
-import com.github.enerccio.joi.domain.service.QueuedEventService;
 import com.github.enerccio.llm.commons.test.PlatformTestBase;
 import com.vaadin.flow.component.UI;
 import org.junit.jupiter.api.AfterEach;
@@ -48,7 +48,7 @@ class BodyDialogTest extends PlatformTestBase {
     @Autowired
     private ChatMessageService chatMessageService;
     @Autowired
-    private QueuedEventService queuedEventService;
+    private RecordingEventSink eventSink;
 
     private UI ui;
     private Joi joi;
@@ -172,7 +172,7 @@ class BodyDialogTest extends PlatformTestBase {
         assertThat(events).extracting(CharacterEvent::getText).containsExactly("You were taken out of your body: nobody can see you for now.");
         assertThat(bodyService.active(joi)).isNull();
         assertThat(bodyService.findForJoi(joi)).extracting(Body::getName).containsExactly("Armor");
-        assertThat(queuedEventService.findWaiting(joi)).hasSize(2);
+        assertThat(eventSink.of(joi)).hasSize(2);
     }
 
     @Test
@@ -180,10 +180,10 @@ class BodyDialogTest extends PlatformTestBase {
         chatted();
         Body street = bodyService.create(joi, "Street");
         assertThat(street.isActive()).isTrue();
-        assertThat(queuedEventService.findWaiting(joi)).extracting(QueuedEvent::getText)
+        assertThat(eventSink.of(joi)).extracting(Reported::getText)
                 .containsExactly("You have a body now: Street.");
         bodyService.create(joi, "Armor");
-        assertThat(queuedEventService.findWaiting(joi)).hasSize(1);
+        assertThat(eventSink.of(joi)).hasSize(1);
     }
 
     @Test
@@ -248,7 +248,7 @@ class BodyDialogTest extends PlatformTestBase {
         assertThat(bodyService.prompt(joi)).contains("Parts you can switch: golden halo: shown or hidden.")
                 .doesNotContain("Nothing floats above you now.");
         assertThat(bodyService.state(joi)).contains("Your parts: golden halo (hidden).").contains("Nothing floats above you now.");
-        assertThat(queuedEventService.findWaiting(joi)).extracting(QueuedEvent::getKind, QueuedEvent::getText)
+        assertThat(eventSink.of(joi)).extracting(Reported::getKind, Reported::getText)
                 .containsExactly(org.assertj.core.groups.Tuple.tuple(JoiEvents.PART_SWITCHED,
                         "A part of you was switched: golden halo, now hidden. Nothing floats above you now."));
 
@@ -256,7 +256,7 @@ class BodyDialogTest extends PlatformTestBase {
         bodyService.switchPart(bodyService.find(street.getId()), "key:Headgear/Hide Halo", "shown");
         assertThat(bodyService.find(street.getId()).getPartStates()).isNull();
         assertThat(bodyService.switchPart(bodyService.find(street.getId()), "key:Headgear/Hide Halo", "shown")).isEmpty();
-        assertThat(queuedEventService.findWaiting(joi)).hasSize(2);
+        assertThat(eventSink.of(joi)).hasSize(2);
     }
 
     @Test
@@ -278,17 +278,17 @@ class BodyDialogTest extends PlatformTestBase {
 
         assertThat(bodyService.switchPart(bodyService.find(street.getId()), "mesh:Headgear", "hidden")).hasSize(1);
         // the halo went with the hat: one event, the hat and what is gone with it
-        assertThat(queuedEventService.findWaiting(joi)).extracting(QueuedEvent::getText).containsExactly(
+        assertThat(eventSink.of(joi)).extracting(Reported::getText).containsExactly(
                 "A part of you was switched: hat, now hidden. Your head is bare. With it, golden halo is gone from sight too.");
 
         // the halo switched under the hidden hat: it is not seen, and she is told so
         bodyService.switchPart(bodyService.find(street.getId()), "key:Headgear/Hide Halo", "hidden");
-        assertThat(queuedEventService.findWaiting(joi)).extracting(QueuedEvent::getText).last().isEqualTo(
+        assertThat(eventSink.of(joi)).extracting(Reported::getText).last().isEqualTo(
                 "A part of you was switched: golden halo, now hidden. It is not seen while hat is hidden.");
 
         // the hat back: the halo comes back as it was (hidden), so nothing else is said
         bodyService.switchPart(bodyService.find(street.getId()), "mesh:Headgear", "shown");
-        assertThat(queuedEventService.findWaiting(joi)).extracting(QueuedEvent::getText).last().isEqualTo(
+        assertThat(eventSink.of(joi)).extracting(Reported::getText).last().isEqualTo(
                 "A part of you was switched: hat, now shown. A hat sits on your head.");
     }
 }

@@ -2,11 +2,9 @@ package com.github.enerccio.joi.domain.service;
 
 import com.github.enerccio.joi.domain.collections.ChatMessageType;
 import com.github.enerccio.joi.domain.collections.SummaryType;
-import com.github.enerccio.joi.domain.events.JoiEvents;
 import com.github.enerccio.joi.domain.model.impl.ChatMessage;
 import com.github.enerccio.joi.domain.model.impl.Joi;
 import com.github.enerccio.joi.domain.model.impl.Memory;
-import com.github.enerccio.joi.domain.model.impl.QueuedEvent;
 import com.github.enerccio.joi.domain.model.impl.Summary;
 import com.github.enerccio.llm.commons.domain.service.CleanupService;
 import com.github.enerccio.llm.commons.test.PlatformTestBase;
@@ -33,8 +31,6 @@ class JoiCleanupTest extends PlatformTestBase {
     private MemoryService memoryService;
     @Autowired
     private SummaryService summaryService;
-    @Autowired
-    private QueuedEventService queuedEventService;
     @Autowired
     private CleanupService cleanupService;
 
@@ -72,12 +68,6 @@ class JoiCleanupTest extends PlatformTestBase {
         summary.setCoverTo(new Date());
         summary.setSummary("A day.");
         summaryService.save(summary);
-        QueuedEvent event = new QueuedEvent();
-        event.setJoi(deleted);
-        event.setKind(JoiEvents.RENAMED);
-        event.setOccurredAt(new Date());
-        event.setText("You are now called Kairo.");
-        queuedEventService.save(event);
         joiService.delete(joiService.find(deleted.getId()), false);
 
         CleanupService.CleanupPlan plan = cleanupService.purge();

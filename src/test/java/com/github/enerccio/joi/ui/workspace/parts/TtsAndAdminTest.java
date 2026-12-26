@@ -14,8 +14,6 @@ import com.github.enerccio.llm.commons.domain.model.impl.Gpu;
 import com.github.enerccio.llm.commons.domain.model.impl.GpuLock;
 import com.github.enerccio.llm.commons.domain.model.impl.GpuStep;
 import com.github.enerccio.llm.commons.domain.service.GpuService;
-import com.github.enerccio.llm.commons.loc.L;
-import com.github.enerccio.llm.commons.loc.Localization;
 import com.github.enerccio.llm.commons.test.PlatformTestBase;
 import com.sun.net.httpserver.HttpServer;
 import com.vaadin.flow.component.UI;
@@ -39,9 +37,6 @@ import static org.assertj.core.api.Assertions.assertThat;
  * GPU lock), and the admin part, which only administrators get.
  */
 class TtsAndAdminTest extends PlatformTestBase {
-
-    @Autowired
-    private Localization loc;
 
     @Autowired
     private TtsService ttsService;
@@ -269,14 +264,5 @@ class TtsAndAdminTest extends PlatformTestBase {
         admin.openAdmin();
         assertThat(admin.getActivePart()).isInstanceOf(AdminPart.class);
         assertThat(admin.storeState().get("tab").getAsString()).isEqualTo("admin");
-    }
-
-    @Test
-    void thePlatformTextsSayJoi() {
-        assertThat(loc.getValue(L.LABEL_USED_OUTSIDE_THIS_APPLICATION)).isEqualTo("Also used outside Joi");
-        assertThat(loc.getValue(L.HELP_GPU_USED_OUTSIDE)).contains("Joi").doesNotContain("Marginalia");
-        // the Update tab: Joi has extensions, not plugins
-        assertThat(loc.getValue(L.HELP_UPDATE)).contains("Joi", "extensions").doesNotContain("Marginalia", "plugins");
-        assertThat(loc.getValue(L.MSG_UPDATE_UP_TO_DATE)).isEqualTo("Joi is up to date.");
     }
 }

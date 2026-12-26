@@ -3,15 +3,13 @@ package com.github.enerccio.joi.domain.service;
 import com.github.enerccio.joi.defaults.JoiDefaults;
 import com.github.enerccio.joi.domain.chat.turn.TurnInput;
 import com.github.enerccio.joi.domain.collections.ChatMessageType;
-import com.github.enerccio.joi.domain.collections.JoiTaskStatus;
 import com.github.enerccio.joi.domain.collections.SummaryType;
-import com.github.enerccio.joi.domain.collections.TextLLMType;
 import com.github.enerccio.joi.domain.chat.ChatService;
 import com.github.enerccio.joi.domain.events.JoiEvents;
+import com.github.enerccio.joi.domain.events.RecordingEventSink;
+import com.github.enerccio.joi.domain.events.RecordingEventSink.Reported;
 import com.github.enerccio.joi.domain.model.impl.ChatMessage;
 import com.github.enerccio.joi.domain.model.impl.Joi;
-import com.github.enerccio.joi.domain.model.impl.JoiTask;
-import com.github.enerccio.joi.domain.model.impl.QueuedEvent;
 import com.github.enerccio.joi.domain.model.impl.Summary;
 import com.github.enerccio.joi.domain.summary.ConversationHold;
 import com.github.enerccio.joi.domain.summary.SummaryDays;
@@ -39,6 +37,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalTime;
 import java.util.Date;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -65,9 +64,7 @@ class SummarizerTest extends PlatformTestBase {
     @Autowired
     private JoiService joiService;
     @Autowired
-    private JoiTaskService tasks;
-    @Autowired
-    private QueuedEventService queuedEvents;
+    private RecordingEventSink eventSink;
     @Autowired
     private ChatService chatService;
     @Autowired
@@ -119,8 +116,8 @@ class SummarizerTest extends PlatformTestBase {
         return summaries.findAllOf(joi);
     }
 
-    private List<QueuedEvent> told() throws Exception {
-        return queuedEvents.findWaiting(joi).stream().filter(e -> JoiEvents.SUMMARY_CREATED.equals(e.getKind())).toList();
+    private List<Reported> told() throws Exception {
+        return eventSink.of(joi).stream().filter(e -> JoiEvents.SUMMARY_CREATED.equals(e.getKind())).toList();
     }
 
     private void answers(String... texts) {
@@ -186,7 +183,6 @@ class SummarizerTest extends PlatformTestBase {
         // what the model read: the transcript, with the names and the time
         String prompt = llm.getCompletionRequests().getFirst().getPromptText();
         assertThat(prompt).contains("Hello there").contains("What is the plan for Friday?").contains("A dentist at ten.").contains("Mira:");
-        // no node is connected, so she is told when one connects
         assertThat(told()).hasSize(made.size());
         assertThat(told().getFirst().getText()).contains("dentist at ten").contains("[Memory]");
         assertThat(told().getFirst().getPayload()).contains(made.getFirst().getUuid());
@@ -270,42 +266,20 @@ class SummarizerTest extends PlatformTestBase {
     }
 
     @Test
-    void aTaskThatIsOpenHoldsTheSummaryBack() throws Exception {
+    void aConversationThatIsHeldIsNotSummarized() throws Exception {
         message(ago(Duration.ofMinutes(180)), "Look it up", "On it.");
-        JoiTask task = new JoiTask();
-        task.setJoi(joi);
-        task.setRole(TextLLMType.DEEP_REASONING);
-        task.setTool("web_search");
-        task.setTitle("a question");
-        task.setStatus(JoiTaskStatus.WAITING);
-        task = tasks.save(task);
-
-        summarizer.check(joi);
-        awaitNoJobs();
-        assertThat(all()).isEmpty();
-
-        task.setStatus(JoiTaskStatus.DONE);
-        tasks.save(task);
-        answers("She was asked to look something up.");
-        settle();
-        assertThat(all()).isNotEmpty();
-    }
-
-    @Test
-    void withNothingThatHoldsConversationsOnlyThePauseDecides() throws Exception {
-        message(ago(Duration.ofMinutes(180)), "Look it up", "On it.");
-        JoiTask task = new JoiTask();
-        task.setJoi(joi);
-        task.setRole(TextLLMType.DEEP_REASONING);
-        task.setTool("web_search");
-        task.setTitle("a question");
-        task.setStatus(JoiTaskStatus.WAITING);
-        tasks.save(task);
-        answers("She was asked to look something up.");
-
+        AtomicBoolean open = new AtomicBoolean(true);
+        DefaultListableBeanFactory beans = new DefaultListableBeanFactory();
+        beans.registerSingleton("hold", (ConversationHold) whose -> open.get() && whose.getId().equals(joi.getId()));
         Object holds = ReflectionTestUtils.getField(summarizer, "holds");
-        ReflectionTestUtils.setField(summarizer, "holds", new DefaultListableBeanFactory().getBeanProvider(ConversationHold.class));
+        ReflectionTestUtils.setField(summarizer, "holds", beans.getBeanProvider(ConversationHold.class));
         try {
+            summarizer.check(joi);
+            awaitNoJobs();
+            assertThat(all()).isEmpty();
+
+            open.set(false);
+            answers("She was asked to look something up.");
             settle();
         } finally {
             ReflectionTestUtils.setField(summarizer, "holds", holds);

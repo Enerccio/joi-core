@@ -71,8 +71,6 @@ class PrivacyTest extends PlatformTestBase {
     @Autowired
     private ChatImageService chatImages;
     @Autowired
-    private JoiWorkspaceService workspace;
-    @Autowired
     private PersonaService personaService;
     @Autowired
     private com.github.enerccio.llm.commons.domain.service.SettingService settingService;
@@ -337,53 +335,6 @@ class PrivacyTest extends PlatformTestBase {
         chat("Privacy off");
         assertThat(joiService.find(joi.getId()).isPrivacyMode()).isFalse();
         assertThat(chatMessages.findLatest(joi, 20)).anyMatch(m -> PrivacyServiceImpl.LEFT.equals(m.getEventKind()));
-    }
-
-    @Test
-    void herPrivateFilesAreKeptFromAnExternalModelAndWhatSheWritesInPrivacyModeIsPrivate() throws Exception {
-        privateModel();
-        var files = workspace.open(joi);
-        files.writeText(files.parse("/notes/weather.md"), "sunny", false);
-        files.writeText(files.parse("/notes/diagnosis.md"), "the secret diagnosis", false);
-        workspace.setPrivate(joi, files.parse("/notes/diagnosis.md"), true);
-
-        // her external chat model: the private file is not there
-        llm.enqueue(MockLLMResponse.toolCall("list_files", "{\"recursive\":true}"),
-                MockLLMResponse.toolCall("read_file", "{\"path\":\"/notes/diagnosis.md\"}"), MockLLMResponse.text("Only the weather."));
-        chat("What files do you have?");
-        var requests = llm.getCompletionRequests();
-        assertThat(requests.get(requests.size() - 2).getLastMessage().content()).contains("weather.md").doesNotContain("diagnosis");
-        assertThat(requests.getLast().getLastMessage().content()).doesNotContain("the secret diagnosis");
-
-        // in privacy mode (on the private model) she reads it, and what she writes is private
-        privacy.set(joi, true, PrivacyService.By.USER, null);
-        llm.enqueue(MockLLMResponse.toolCall("read_file", "{\"path\":\"/notes/diagnosis.md\"}"),
-                MockLLMResponse.toolCall("write_file", "{\"path\":\"/notes/plan.md\",\"content\":\"the treatment\"}"), MockLLMResponse.text("Done."));
-        chat("Read my diagnosis and write a plan");
-        requests = llm.getCompletionRequests();
-        assertThat(requests.get(requests.size() - 2).getLastMessage().content()).contains("the secret diagnosis");
-        assertThat(workspace.isPrivate(joi, files.parse("/notes/plan.md"))).isTrue();
-        assertThat(workspace.open(joi, JoiWorkspaceService.Access.PUBLIC).stat(files.parse("/notes/plan.md"))).isNull();
-    }
-
-    @Test
-    void aPrivateChatModelDoesNotSeeHerPrivateFilesWithPrivacyModeOff() throws Exception {
-        AI local = privateModel();
-        joi.setChatModel(local.getId());
-        joi = joiService.save(joi);
-        var files = workspace.open(joi);
-        files.writeText(files.parse("/images/notes.md"), "public notes", false);
-        files.writeText(files.parse("/images/secret.md"), "the secret", false);
-        workspace.setPrivate(joi, files.parse("/images/secret.md"), true);
-
-        llm.enqueue(MockLLMResponse.toolCall("list_files", "{\"path\":\"/images\"}"),
-                MockLLMResponse.toolCall("read_file", "{\"path\":\"/images/secret.md\"}"), MockLLMResponse.text("Only notes."));
-        chat("Read the files in /images");
-
-        var requests = llm.getCompletionRequests();
-        assertThat(requests.getLast().getModel()).isEqualTo(PRIVATE_MODEL);
-        assertThat(requests.get(requests.size() - 2).getLastMessage().content()).contains("notes.md").doesNotContain("secret");
-        assertThat(requests.getLast().getLastMessage().content()).doesNotContain("the secret");
     }
 
     /** Where two prompts first differ, and how much of the first one that keeps, for the message of a failed check. */

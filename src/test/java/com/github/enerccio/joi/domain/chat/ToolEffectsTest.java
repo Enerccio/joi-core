@@ -8,7 +8,7 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** What the providers of the application say of their functions, asked without a turn. */
+/** What the core's providers say of their functions, asked without a turn. */
 class ToolEffectsTest extends PlatformTestBase {
 
     @Autowired
@@ -22,9 +22,6 @@ class ToolEffectsTest extends PlatformTestBase {
         assertThat(effects.changesState(BodyTools.LIST_OUTFITS)).isFalse();
         assertThat(effects.changesState(BodyTools.LIST_BODIES)).isFalse();
         assertThat(effects.changesState(MemoryTools.RECALL)).isFalse();
-        assertThat(effects.changesState(WebResultTools.RECALL)).isFalse();
-        assertThat(WorkspaceTools.READ_ONLY).noneMatch(effects::changesState);
-        assertThat(DirectWebTools.READ_ONLY).noneMatch(effects::changesState);
     }
 
     @Test
@@ -38,15 +35,14 @@ class ToolEffectsTest extends PlatformTestBase {
         assertThat(effects.changesState(AnimationTools.END_STANCE)).isTrue();
         assertThat(effects.needsNoAnswer(AnimationTools.SET_STANCE)).isTrue();
         assertThat(effects.needsNoAnswer(AnimationTools.END_STANCE)).isTrue();
-        // a node's tool, and one nobody listed
-        assertThat(effects.changesState("peters-macbook-air__notify")).isTrue();
+        // one nobody listed
         assertThat(effects.changesState("something_new")).isTrue();
     }
 
     @Test
     void whatNeedsNoAnswer() {
-        assertThat(List.of(AnimationTools.PLAY_ANIMATION, MoodTools.SET_MOOD, "peters-macbook-air__notify")).allMatch(effects::needsNoAnswer);
-        assertThat(List.of(MemoryTools.RECALL, BodyTools.SET_OUTFIT, "peters-macbook-air__read_file", "something_new")).noneMatch(effects::needsNoAnswer);
+        assertThat(List.of(AnimationTools.PLAY_ANIMATION, MoodTools.SET_MOOD)).allMatch(effects::needsNoAnswer);
+        assertThat(List.of(MemoryTools.RECALL, BodyTools.SET_OUTFIT, "something_new")).noneMatch(effects::needsNoAnswer);
         // a call without a name
         assertThat(effects.needsNoAnswer(null)).isFalse();
         assertThat(effects.changesState(null)).isFalse();

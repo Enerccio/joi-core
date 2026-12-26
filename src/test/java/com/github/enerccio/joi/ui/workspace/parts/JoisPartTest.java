@@ -2,17 +2,16 @@ package com.github.enerccio.joi.ui.workspace.parts;
 
 import com.github.enerccio.joi.domain.collections.ChatMessageType;
 import com.github.enerccio.joi.domain.events.JoiEvents;
+import com.github.enerccio.joi.domain.events.RecordingEventSink;
+import com.github.enerccio.joi.domain.events.RecordingEventSink.Reported;
 import com.github.enerccio.joi.domain.model.impl.ChatMessage;
 import com.github.enerccio.joi.domain.model.impl.Joi;
-import com.github.enerccio.joi.domain.model.impl.QueuedEvent;
 import com.github.enerccio.joi.domain.model.impl.settings.JoiUserSetting;
 import com.github.enerccio.joi.domain.persona.JoiPromptField;
 import com.github.enerccio.joi.domain.persona.Personality;
 import com.github.enerccio.joi.domain.service.ChatMessageService;
 import com.github.enerccio.joi.domain.service.JoiService;
 import com.github.enerccio.joi.domain.service.PersonaService;
-import com.github.enerccio.joi.domain.service.QueuedEventService;
-import com.github.enerccio.joi.loc.A_L;
 import com.github.enerccio.joi.loc.J_L;
 import com.github.enerccio.joi.ui.dialogs.JoiDialog;
 import com.github.enerccio.joi.ui.dialogs.joi.JoiAboutPart;
@@ -45,7 +44,7 @@ class JoisPartTest extends PlatformTestBase {
     @Autowired
     private ChatMessageService chatMessageService;
     @Autowired
-    private QueuedEventService queuedEventService;
+    private RecordingEventSink eventSink;
     @Autowired
     private PersonaService personaService;
     @Autowired
@@ -116,16 +115,12 @@ class JoisPartTest extends PlatformTestBase {
         JoiDialog dialog = dialog(joiService.create("Kairo"));
 
         assertThat(dialog.getHeaderTitle()).isEqualTo("Kairo");
-        // About, Bodies, Profiles, Animations, Templates, Memories, Summaries, Chats, Tasks, Files
-        assertThat(dialog.getTabs().getTabCount()).isEqualTo(11);
-        assertThat(dialog.getTabs().getTabAt(10).getLabel()).isEqualTo(loc.getValue(J_L.LABEL_FILES));
-        assertThat(dialog.getTabs().getTabAt(9).getLabel()).isEqualTo(loc.getValue(A_L.LABEL_EVENTS_TAB));
+        // About, Bodies, Animations, Templates, Memories, Summaries, Chats
+        assertThat(dialog.getTabs().getTabCount()).isEqualTo(7);
         assertThat(dialog.getTabs().getTabAt(0).getLabel()).isEqualTo(loc.getValue(J_L.LABEL_ABOUT));
         assertThat(dialog.getTabs().getTabAt(1).getLabel()).isEqualTo(loc.getValue(J_L.LABEL_BODIES));
-        assertThat(dialog.getTabs().getTabAt(2).getLabel()).isEqualTo(loc.getValue(A_L.LABEL_PROFILES));
-        assertThat(dialog.getTabs().getTabAt(4).getLabel()).isEqualTo(loc.getValue(J_L.LABEL_TEMPLATES));
-        assertThat(dialog.getTabs().getTabAt(7).getLabel()).isEqualTo(loc.getValue(J_L.LABEL_CHATS));
-        assertThat(dialog.getTabs().getTabAt(8).getLabel()).isEqualTo(loc.getValue(A_L.LABEL_TASKS));
+        assertThat(dialog.getTabs().getTabAt(3).getLabel()).isEqualTo(loc.getValue(J_L.LABEL_TEMPLATES));
+        assertThat(dialog.getTabs().getTabAt(6).getLabel()).isEqualTo(loc.getValue(J_L.LABEL_CHATS));
         JoiAboutPart about = dialog.getAboutPart();
         assertThat(about.getNameField().getValue()).isEqualTo("Kairo");
         assertThat(about.getUserNameField().getValue()).isEmpty();
@@ -147,7 +142,7 @@ class JoisPartTest extends PlatformTestBase {
         assertThat(stored.getAssistantName()).isEqualTo("Nova");
         assertThat(stored.getUserName()).isEqualTo("Captain");
         assertThat(dialog.getHeaderTitle()).isEqualTo("Nova");
-        assertThat(queuedEventService.findWaiting(stored)).isEmpty();
+        assertThat(eventSink.of(stored)).isEmpty();
     }
 
     @Test
@@ -165,8 +160,8 @@ class JoisPartTest extends PlatformTestBase {
         // not part of the persona: no event
         about.getModelBox(com.github.enerccio.joi.domain.collections.TextLLMType.CHAT).clear();
 
-        List<QueuedEvent> events = queuedEventService.findWaiting(joiService.find(joi.getId()));
-        assertThat(events).extracting(QueuedEvent::getKind)
+        List<Reported> events = eventSink.of(joiService.find(joi.getId()));
+        assertThat(events).extracting(Reported::getKind)
                 .containsExactly(JoiEvents.RENAMED, JoiEvents.USER_RENAMED, JoiEvents.PERSONALITY_CHANGED);
         assertThat(events.getFirst().getText()).isEqualTo("You were renamed from Kairo to Nova.");
         assertThat(events.get(1).getText()).contains("Captain");
@@ -181,7 +176,7 @@ class JoisPartTest extends PlatformTestBase {
         before.getAboutPart().getMoodSelect().setValue(before.getAboutPart().getMoodSelect().getListDataView().getItems()
                 .filter(m -> m.key().equals("calm")).findFirst().orElseThrow());
         assertThat(joiService.find(joi.getId()).getMood()).isEqualTo("calm");
-        assertThat(queuedEventService.findWaiting(joiService.find(joi.getId()))).isEmpty();
+        assertThat(eventSink.of(joiService.find(joi.getId()))).isEmpty();
 
         chat(joi, 1_000L);
         JoiDialog dialog = dialog(joiService.find(joi.getId()));
@@ -189,8 +184,8 @@ class JoisPartTest extends PlatformTestBase {
                 .filter(m -> m.key().equals("grumpy")).findFirst().orElseThrow());
         Joi stored = joiService.find(joi.getId());
         assertThat(stored.getMood()).isEqualTo("grumpy");
-        assertThat(queuedEventService.findWaiting(stored)).extracting(QueuedEvent::getKind).containsExactly(JoiEvents.MOOD_CHANGED);
-        assertThat(queuedEventService.findWaiting(stored).getFirst().getText()).contains("Grumpy");
+        assertThat(eventSink.of(stored)).extracting(Reported::getKind).containsExactly(JoiEvents.MOOD_CHANGED);
+        assertThat(eventSink.of(stored).getFirst().getText()).contains("Grumpy");
     }
 
     @Test

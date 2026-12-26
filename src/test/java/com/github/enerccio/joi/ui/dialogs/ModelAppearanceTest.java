@@ -11,11 +11,12 @@ import com.github.enerccio.joi.domain.collections.ChatMessageType;
 import com.github.enerccio.joi.domain.collections.ProposalStatus;
 import com.github.enerccio.joi.domain.events.CharacterEvent;
 import com.github.enerccio.joi.domain.events.JoiEvents;
+import com.github.enerccio.joi.domain.events.RecordingEventSink;
+import com.github.enerccio.joi.domain.events.RecordingEventSink.Reported;
 import com.github.enerccio.joi.domain.model.impl.Body;
 import com.github.enerccio.joi.domain.model.impl.ChatMessage;
 import com.github.enerccio.joi.domain.model.impl.Joi;
 import com.github.enerccio.joi.domain.model.impl.Model;
-import com.github.enerccio.joi.domain.model.impl.QueuedEvent;
 import com.github.enerccio.joi.domain.model.impl.settings.JoiUserSetting;
 import com.github.enerccio.joi.domain.service.AppearanceService;
 import com.github.enerccio.joi.domain.service.BodyService;
@@ -23,7 +24,6 @@ import com.github.enerccio.joi.domain.service.ChatMessageService;
 import com.github.enerccio.joi.domain.service.JoiService;
 import com.github.enerccio.joi.domain.service.ModelService;
 import com.github.enerccio.joi.domain.service.PersonaService;
-import com.github.enerccio.joi.domain.service.QueuedEventService;
 import com.github.enerccio.joi.ui.bodies.AppearancePanel;
 import com.github.enerccio.llm.commons.domain.model.impl.OpenAICompatible;
 import com.github.enerccio.llm.commons.domain.model.impl.Resource;
@@ -77,7 +77,7 @@ class ModelAppearanceTest extends PlatformTestBase {
     @Autowired
     private ChatMessageService chatMessageService;
     @Autowired
-    private QueuedEventService queuedEventService;
+    private RecordingEventSink eventSink;
     @Autowired
     private ResourceService resourceService;
 
@@ -262,8 +262,8 @@ class ModelAppearanceTest extends PlatformTestBase {
         assertThat(Appearance.of(used)).isEqualTo("You have long silver hair and a black leather jacket. A golden halo glows above your head.");
         assertThat(Appearance.of(used, Map.of(HALO, false))).isEqualTo("You have long silver hair and a black leather jacket.");
         used.setAutoDescribe(List.of());
-        List<QueuedEvent> events = queuedEventService.findWaiting(joi);
-        assertThat(events).extracting(QueuedEvent::getKind).contains(JoiEvents.BODY_DESCRIBED);
+        List<Reported> events = eventSink.of(joi);
+        assertThat(events).extracting(Reported::getKind).contains(JoiEvents.BODY_DESCRIBED);
         assertThat(bodyService.prompt(joi)).contains("golden halo: shown or hidden").doesNotContain("A golden halo glows above your head.");
         assertThat(bodyService.state(joi)).contains("golden halo (shown)").doesNotContain("A golden halo glows above your head.");
     }

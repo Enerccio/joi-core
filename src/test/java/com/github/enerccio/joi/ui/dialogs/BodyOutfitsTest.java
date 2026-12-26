@@ -7,16 +7,16 @@ import com.github.enerccio.joi.domain.bodies.UnityFixtures;
 import com.github.enerccio.joi.domain.collections.ChatMessageType;
 import com.github.enerccio.joi.domain.events.CharacterEvent;
 import com.github.enerccio.joi.domain.events.JoiEvents;
+import com.github.enerccio.joi.domain.events.RecordingEventSink;
+import com.github.enerccio.joi.domain.events.RecordingEventSink.Reported;
 import com.github.enerccio.joi.domain.model.impl.Body;
 import com.github.enerccio.joi.domain.model.impl.ChatMessage;
 import com.github.enerccio.joi.domain.model.impl.Joi;
 import com.github.enerccio.joi.domain.model.impl.Model;
-import com.github.enerccio.joi.domain.model.impl.QueuedEvent;
 import com.github.enerccio.joi.domain.service.BodyService;
 import com.github.enerccio.joi.domain.service.ChatMessageService;
 import com.github.enerccio.joi.domain.service.JoiService;
 import com.github.enerccio.joi.domain.service.ModelService;
-import com.github.enerccio.joi.domain.service.QueuedEventService;
 import com.github.enerccio.llm.commons.test.PlatformTestBase;
 import com.vaadin.flow.component.UI;
 import org.junit.jupiter.api.AfterEach;
@@ -51,7 +51,7 @@ class BodyOutfitsTest extends PlatformTestBase {
     @Autowired
     private ChatMessageService chatMessageService;
     @Autowired
-    private QueuedEventService queuedEventService;
+    private RecordingEventSink eventSink;
     @Autowired
     private com.github.enerccio.llm.commons.domain.service.AIService aiService;
 
@@ -277,7 +277,7 @@ class BodyOutfitsTest extends PlatformTestBase {
         assertThatThrownBy(() -> bodyService.wearOutfit(cherie, "Armor")).isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("You have no outfit called \"Armor\". Your outfits: Casual, Sailor");
         // her own change is no event
-        assertThat(queuedEventService.findWaiting(joi)).isEmpty();
+        assertThat(eventSink.of(joi)).isEmpty();
 
         List<BodyService.BodyInfo> infos = bodyService.bodyInfos(joi);
         assertThat(infos).extracting(BodyService.BodyInfo::name, BodyService.BodyInfo::active).containsExactly(
@@ -292,12 +292,12 @@ class BodyOutfitsTest extends PlatformTestBase {
         assertThat(bodyService.switchBody(joi, "Spare")).isEqualTo("You are in Spare already.");
         assertThatThrownBy(() -> bodyService.switchBody(joi, "Nobody")).isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("You have no body called \"Nobody\". Your bodies: Cherie, Spare");
-        assertThat(queuedEventService.findWaiting(joi)).isEmpty();
+        assertThat(eventSink.of(joi)).isEmpty();
         assertThat(casual.name()).isEqualTo("Casual");
     }
 
     @Test
-    void aNewBodyAndNewOutfitsAreToldOnceInOneEventThatGrows() throws Exception {
+    void aNewBodyAndNewOutfitsAreToldOnce() throws Exception {
         Model model = wardrobe();
         Body street = bodyOf(model, "Street");
         // before she has chatted nothing is queued, but it counts as told
@@ -319,23 +319,22 @@ class BodyOutfitsTest extends PlatformTestBase {
         // nothing new, nothing queued
         assertThat(bodyService.announce(bodyService.find(cherie.getId()))).isEmpty();
 
-        // a later outfit joins the waiting event instead of making another
+        // a later outfit is told alone: what was told is not told again
         Body again = bodyService.find(cherie.getId());
         bodyService.addOutfit(again, "Swim", "A striped bikini.", null);
         events = bodyService.announce(again);
         assertThat(events).hasSize(1);
-        List<QueuedEvent> waiting = queuedEventService.findWaiting(joi);
-        assertThat(waiting).hasSize(1);
-        assertThat(waiting.getFirst().getText()).endsWith("\nA new outfit for your body Cherie: \"Swim\" (A striped bikini.).")
-                .startsWith("A new body is yours now: Cherie.");
-        assertThat(waiting.getFirst().getPayload()).contains(cherie.getUuid());
+        List<Reported> reported = eventSink.of(joi);
+        assertThat(reported).hasSize(2);
+        assertThat(reported.getFirst().getPayload()).contains(cherie.getUuid());
+        assertThat(reported.getLast().getText()).isEqualTo("A new outfit for your body Cherie: \"Swim\" (A striped bikini.).");
 
         // the body she is in is told with her switch, not as new; its outfits are
         Body active = bodyService.active(joi);
         bodyService.addOutfit(active, "Evening", "A black dress.", null);
         events = bodyService.announce(active);
         assertThat(events).hasSize(1);
-        assertThat(queuedEventService.findWaiting(joi).getFirst().getText()).endsWith("A new outfit for your body Street: \"Evening\" (A black dress.). You can put it on with set_outfit.");
+        assertThat(eventSink.of(joi).getLast().getText()).isEqualTo("A new outfit for your body Street: \"Evening\" (A black dress.). You can put it on with set_outfit.");
     }
 
     @Test

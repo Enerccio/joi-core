@@ -2,14 +2,10 @@ package com.github.enerccio.joi;
 
 import com.github.enerccio.joi.defaults.DefaultsProvider;
 import com.github.enerccio.joi.defaults.JoiDefaults;
-import com.github.enerccio.joi.domain.bodies.ModelFiles;
-import com.github.enerccio.joi.domain.bodies.UnityFixtures;
+import com.github.enerccio.joi.domain.bodies.TestCharacter;
 import com.github.enerccio.joi.domain.chat.ChatService;
 import com.github.enerccio.joi.domain.chat.turn.TurnInput;
-import com.github.enerccio.joi.domain.model.impl.AnimationPack;
-import com.github.enerccio.joi.domain.model.impl.Body;
 import com.github.enerccio.joi.domain.model.impl.Joi;
-import com.github.enerccio.joi.domain.model.impl.Model;
 import com.github.enerccio.joi.domain.persona.JoiPromptField;
 import com.github.enerccio.joi.domain.persona.PromptField;
 import com.github.enerccio.joi.domain.persona.PromptFields;
@@ -48,9 +44,7 @@ import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.junit.jupiter.web.SpringJUnitWebConfig;
 import org.springframework.test.util.ReflectionTestUtils;
 
-import java.io.File;
 import java.net.URL;
-import java.nio.file.Files;
 import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
@@ -58,13 +52,14 @@ import java.util.function.Supplier;
 import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * An application on the core alone ({@code DESIGN.md}, Core and assistant): the context of {@code core-application-config.xml} has the core's
- * beans, what every application must bring (the database, the localization, the configuration, its defaults) and nothing of the assistant.
- * A character with a body answers in it, with the core's functions, and the core's dialogs and pages open.
+ * The smallest application on the core ({@code DESIGN.md}, Core and assistant): the context of {@code roleplay-application-config.xml} has the
+ * core's beans, what every application must bring (the database, the localization, the configuration, its defaults) and none of the optional
+ * extension points. A character with a body answers in it, with the core's functions, and the core's dialogs and pages open.
  */
-@SpringJUnitWebConfig(locations = "classpath:META-INF/spring/core-application-config.xml", inheritLocations = false)
+@SpringJUnitWebConfig(locations = "classpath:META-INF/spring/roleplay-application-config.xml", inheritLocations = false)
 @DirtiesContext
 @ExtendWith(CoreApplicationTest.JvmWideState.class)
 class CoreApplicationTest extends PlatformTestBase {
@@ -149,46 +144,21 @@ class CoreApplicationTest extends PlatformTestBase {
         ui = null;
     }
 
-    /** Where the class was loaded from: joi-core's JAR (or its classes, in the reactor), or joi-server's classes. */
+    /** Where the class was loaded from: joi-core's classes, or its test classes. */
     private static URL module(Class<?> type) {
         return type.getProtectionDomain().getCodeSource().getLocation();
     }
 
     @Test
-    void theContextHasNoBeanOfTheAssistant() throws Exception {
+    void everyBeanIsOfTheCore() throws Exception {
         String root = "com.github.enerccio.joi.";
         List<String> joi = Arrays.stream(context.getBeanDefinitionNames()).map(name -> context.getBeanFactory().getBeanDefinition(name).getBeanClassName())
                 .filter(name -> name != null && name.startsWith(root) && !name.contains("$")).toList();
         assertThat(joi).hasSizeGreaterThan(40);
         assertThat(joi).allSatisfy(name -> assertThat(module(Class.forName(name))).as(name).isEqualTo(module(Joi.class)));
-        assertThat(module(JoiDatabase.class)).as("the assistant's classes are in another module than the core's").isNotEqualTo(module(Joi.class));
+        assertThat(module(CoreApplicationTest.class)).as("a class that is not the core's is told apart").isNotEqualTo(module(Joi.class));
+        assertThatThrownBy(() -> Class.forName(root + "JoiDatabase")).as("the assistant is not on the class path").isInstanceOf(ClassNotFoundException.class);
         assertThat(promptFields.all()).containsExactly((PromptField[]) JoiPromptField.values());
-    }
-
-    /** Two bodies, the active one with an expression, a part to switch and an outfit, and an animation. */
-    private void body(Joi joi) throws Exception {
-        File source = UnityFixtures.glb(Files.createTempDirectory("vrm").resolve("m.vrm").toFile(), """
-                {"nodes": [{"name": "Headgear", "mesh": 0}],
-                 "meshes": [{"extras": {"targetNames": ["Hide Halo"]}, "weights": [0], "primitives": [{}]}],
-                 "extensions": {"VRMC_vrm": {"humanoid": {"humanBones": {"hips": {}}},
-                   "expressions": {"preset": {"happy": {"morphTargetBinds": [{}]}}}}}}
-                """);
-        File file = ModelFiles.uploadFile(modelService.uploadFolder(), "Core.vrm");
-        Files.copy(source.toPath(), file.toPath());
-        Model model = modelService.find(modelService.attach(new Model(), file, "Core.vrm").getId());
-        model.getCapabilityNames().put("key:Headgear/Hide Halo", "golden halo");
-        model.getPartShown().put("key:Headgear/Hide Halo", "A golden halo floats above you.");
-        model.getPartHidden().put("key:Headgear/Hide Halo", "Nothing floats above you now.");
-        model = modelService.save(model);
-        Body street = bodyService.create(joi, "Street");
-        street.setModel(model);
-        street = bodyService.save(street);
-        bodyService.addOutfit(street, "Casual", "A pink hoodie.", null);
-        bodyService.create(joi, "Spare");
-        AnimationPack pack = new AnimationPack();
-        pack.setName("Wave");
-        pack.setDescription("You wave.");
-        packService.save(pack);
     }
 
     @Test
@@ -197,7 +167,7 @@ class CoreApplicationTest extends PlatformTestBase {
         Joi mira = joiService.create("Mira");
         mira.setChatModel(createAI().getId());
         mira = joiService.save(mira);
-        body(mira);
+        TestCharacter.embody(mira, modelService, bodyService, packService);
         llm.enqueue(MockLLMResponse.text("Watch.").andToolCall("play_animation", "{\"animation\":\"Wave\"}").andToolCall("list_outfits", "{}"),
                 MockLLMResponse.text("Good evening, traveller."));
 

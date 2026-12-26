@@ -1,5 +1,6 @@
 package com.github.enerccio.joi.api;
 
+import com.github.enerccio.joi.api.ApiFixtures.Answer;
 import com.github.enerccio.llm.commons.domain.security.model.ApiScope;
 import com.github.enerccio.llm.commons.domain.security.service.ApiKeyService;
 import com.github.enerccio.joi.domain.animations.AnimationStep;
@@ -15,10 +16,6 @@ import com.github.enerccio.llm.commons.test.PlatformTestBase;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import com.networknt.schema.InputFormat;
-import com.networknt.schema.SchemaRegistry;
-import com.networknt.schema.SchemaLocation;
-import com.networknt.schema.SpecificationVersion;
 import com.vaadin.flow.component.AbstractField;
 import com.vaadin.flow.component.ComponentUtil;
 import com.vaadin.flow.component.UI;
@@ -36,6 +33,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import static com.github.enerccio.joi.api.ApiFixtures.valid;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
@@ -45,7 +43,6 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 class BodyApiTest extends PlatformTestBase {
 
-    static final String BASE = "https://github.com/Enerccio/joi/protocol/v1/";
     static final String HOST = "http://joi.test:8080";
 
     @Autowired
@@ -68,9 +65,6 @@ class BodyApiTest extends PlatformTestBase {
     private AnimationService animationService;
     @Autowired
     private AnimationPackService packService;
-
-    private final SchemaRegistry schemas = SchemaRegistry.withDefaultDialect(SpecificationVersion.DRAFT_2020_12,
-            builder -> builder.schemaIdResolvers(m -> m.mapPrefix(BASE, "classpath:joi-protocol/schemas/")));
 
     /** Held here: the current UI is only weakly referenced. */
     private UI ui;
@@ -133,18 +127,17 @@ class BodyApiTest extends PlatformTestBase {
         return animationService.save(clip);
     }
 
-    private JoiApiTest.Answer get(String path, String... headers) throws Exception {
+    private Answer get(String path, String... headers) throws Exception {
         Map<String, String> map = new HashMap<>();
         map.put("authorization", "Bearer " + token);
         for (int i = 0; i + 1 < headers.length; i += 2) {
             map.put(headers[i].toLowerCase(), headers[i + 1]);
         }
-        JoiApiTest.Answer answer = new JoiApiTest.Answer();
+        Answer answer = new Answer();
         api.handle(new ApiCall("GET", path.startsWith(HOST) ? path.substring(HOST.length()) : path, Map.of(), map, new byte[0], HOST), answer);
         if (answer.body != null && answer.contentType.startsWith("application/json")) {
             String schema = answer.status == 200 ? "BodyInfo" : "ApiError";
-            assertThat(schemas.getSchema(SchemaLocation.of(BASE + schema + ".schema.json")).validate(answer.body, InputFormat.JSON))
-                    .as(answer.body).isEmpty();
+            valid(schema, answer.body);
         }
         return answer;
     }
@@ -182,12 +175,12 @@ class BodyApiTest extends PlatformTestBase {
         assertThat(atHome.asList().stream().map(o -> o.getAsJsonObject().get("worn").getAsBoolean())).containsExactly(false, true);
     }
 
-    private static String state(JoiApiTest.Answer answer) {
+    private static String state(Answer answer) {
         return answer.json().getAsJsonArray("parts").get(0).getAsJsonObject().get("state").getAsString();
     }
 
-    private JoiApiTest.Answer getAsNode(String nodeId) throws Exception {
-        JoiApiTest.Answer answer = new JoiApiTest.Answer();
+    private Answer getAsNode(String nodeId) throws Exception {
+        Answer answer = new Answer();
         api.handle(new ApiCall("GET", "/api/v1/jois/" + joi.getUuid() + "/body", Map.of("node", nodeId),
                 Map.of("authorization", "Bearer " + token), new byte[0], HOST), answer);
         assertThat(answer.status).isEqualTo(200);
@@ -268,16 +261,16 @@ class BodyApiTest extends PlatformTestBase {
         assertThat(joia.get("current").getAsBoolean()).isTrue();
 
         // the downloads, cached by their hash
-        JoiApiTest.Answer download = get(joia.get("url").getAsString());
+        Answer download = get(joia.get("url").getAsString());
         assertThat(download.status).isEqualTo(200);
         assertThat(download.contentType).isEqualTo(JoiaFile.CONTENT_TYPE);
         assertThat(download.file).isEqualTo(first);
         assertThat(download.headers.get("ETag")).isEqualTo("\"" + joia.get("sha256").getAsString() + "\"");
         assertThat(download.headers.get("Content-Disposition")).contains("Street.joia");
-        JoiApiTest.Answer cached = get(joia.get("url").getAsString(), "If-None-Match", download.headers.get("ETag"));
+        Answer cached = get(joia.get("url").getAsString(), "If-None-Match", download.headers.get("ETag"));
         assertThat(cached.status).isEqualTo(304);
         assertThat(cached.file).isNull();
-        JoiApiTest.Answer model1 = get(joim.get("url").getAsString());
+        Answer model1 = get(joim.get("url").getAsString());
         assertThat(model1.status).isEqualTo(200);
         assertThat(model1.file).isEqualTo(modelService.exportFile(ryuu));
 
