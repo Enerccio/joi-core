@@ -1,6 +1,7 @@
 package com.github.enerccio.joi.domain.bodies;
 
 import com.github.enerccio.joi.domain.collections.ModelFormat;
+import org.assertj.core.api.InstanceOfAssertFactories;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -129,7 +130,7 @@ class ConversionSourceTest {
         ConversionSource.MeshMaterials worn = source.meshMaterials("A/avatar.fbx");
         assertThat(worn.file()).isEqualTo("A/B.prefab");
         // a reference to what is no material of the source is left out
-        assertThat(worn.meshes()).containsExactly(Map.of("id", "-5", "slots", Map.of(0, "A/Two.mat", 1, "A/One.mat")));
+        assertThat(worn.meshes()).containsExactly(Map.of("id", "-5", "slots", Map.of(0, "A/Two.mat", 1, "A/One.mat"), "weights", Map.of(2, 42.5)));
         assertThat(source.meshMaterials("A/other.fbx")).isNull();
     }
 
@@ -139,6 +140,20 @@ class ConversionSourceTest {
                 text(NRM, "A/Open me.unity", scene(FBX, MAT, PROP)));
         ConversionSource.MeshMaterials worn = source.meshMaterials("A/avatar.fbx");
         assertThat(worn.file()).isEqualTo("A/Open me.unity");
-        assertThat(worn.meshes()).containsExactly(Map.of("name", "Body", "slots", Map.of(1, "A/One.mat")), Map.of("name", "Hat: 1", "slots", Map.of(0, "A/Two.mat")));
+        assertThat(worn.meshes()).containsExactly(Map.of("name", "Body", "slots", Map.of(1, "A/One.mat"), "weights", Map.of(1, 100.0)),
+                Map.of("name", "Hat: 1", "slots", Map.of(0, "A/Two.mat"), "weights", Map.of()));
+    }
+
+    @Test
+    void aLilToonMaterialTellsItsTransparencyByItsShader() {
+        String text = material("Hair", TEX, NRM);
+        assertThat(UnityMaterial.parse(text, guid -> null).get("floats")).asInstanceOf(InstanceOfAssertFactories.MAP).containsEntry("_Mode", 1.0)
+                .doesNotContainKey("_MainAlphaMaskMode");
+        String transparent = text.replace("  m_Name: Hair", "  m_Name: Hair\n  m_Shader: {fileID: 4800000, guid: 165365ab7100a044ca85fc8c33548a62, type: 3}")
+                .replace("    - _Cull: 0", "    - _AlphaMaskMode: 1\n    - _AlphaMaskScale: 0.5\n    - _Cull: 0");
+        assertThat(UnityMaterial.parse(transparent, guid -> null).get("floats")).asInstanceOf(InstanceOfAssertFactories.MAP)
+                .containsEntry("_Mode", 2.0).containsEntry("_MainAlphaMaskMode", 1.0).containsEntry("_AlphaMaskBlendStrength", 0.5);
+        String opaque = transparent.replace("165365ab7100a044ca85fc8c33548a62", "df12117ecd77c31469c224178886498e");
+        assertThat(UnityMaterial.parse(opaque, guid -> null).get("floats")).asInstanceOf(InstanceOfAssertFactories.MAP).containsEntry("_Mode", 0.0);
     }
 }

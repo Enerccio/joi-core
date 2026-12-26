@@ -168,7 +168,7 @@ public final class ConversionSource {
         return map;
     }
 
-    /** What the meshes of the FBX wear, and the prefab or scene it was read from. */
+    /** What the meshes of the FBX wear and how their shape keys stand, and the prefab or scene it was read from. */
     public record MeshMaterials(String file, List<Map<String, Object>> meshes) {
     }
 
@@ -176,7 +176,7 @@ public final class ConversionSource {
      * Which Unity materials the meshes of the FBX wear on the avatar its author made of it: read from the package's prefabs, else from its
      * scenes. With several, the one that tells the most slots counts, the first by its path among equals.
      *
-     * @return for the converter {@code [{id, name, slots: {slot: path of the .mat}}]}, a mesh by the id of its renderer or by its name;
+     * @return for the converter {@code [{id, name, slots: {slot: path of the .mat}, weights: {number of the shape key: 0 to 100}}]}, a mesh by the id of its renderer or by its name;
      * null when no prefab or scene has the FBX
      */
     public MeshMaterials meshMaterials(String fbx) throws IOException {
@@ -208,6 +208,9 @@ public final class ConversionSource {
                         entry.put("name", mesh.name());
                     }
                     entry.put("slots", mesh.slots());
+                    if (mesh.name() != null || !mesh.weights().isEmpty()) {
+                        entry.put("weights", mesh.weights());
+                    }
                     meshes.add(entry);
                 }
                 return new MeshMaterials(best, meshes);

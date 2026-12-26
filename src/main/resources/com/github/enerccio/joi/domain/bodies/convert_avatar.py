@@ -14,8 +14,9 @@ The config (JSON) names the files and what to change; everything but the files h
     materialsJson  the Unity materials: {key: {name, file, textures: {property: path}, colors, floats}}
     textureDir     what the texture paths are relative to
     materialMap    {FBX material: key of a Unity material} (else matched by name)
-    meshMaterials  [{id or name, slots: {slot: key of a Unity material}}]: what the meshes wear on the avatar in Unity, before
-                   materialMap; id is the one Unity gave the mesh's renderer
+    meshMaterials  [{id or name, slots: {slot: key of a Unity material}, weights: {number of a shape key: 0 to 100}}]: what the meshes
+                   wear on the avatar in Unity, before materialMap, and how their shape keys stand; id is the one Unity gave the mesh's
+                   renderer. The weights with a name are all that are not 0, with an id those that differ from the FBX's
     maxTextureSize textures are scaled down to it (2048)
     removeMeshes   meshes to leave out (the user's choice: props, alternative outfits)
     faceMesh       the mesh with the face keys (else the one with the most viseme and blink keys)
@@ -41,6 +42,7 @@ import traceback
 
 import addon_utils
 import bpy
+import numpy as np
 from mathutils import Matrix
 
 ADDON = "bl_ext.blender_org.vrm"
@@ -253,9 +255,12 @@ def linear(value):
     return value / 12.92 if value <= 0.04045 else ((value + 0.055) / 1.055) ** 2.4
 
 
-# _Mode of Poiyomi and the standard shader: cut-out, and those that let through what is behind (fade, transparent, Poiyomi's TransClipping)
-CUTOUT = (1.0,)
-SEE_THROUGH = (2.0, 3.0, 9.0)
+# _Mode of Poiyomi and the standard shader: cut-out, and those that let through what is behind (fade, transparent). Poiyomi's
+# TransClipping hides what is behind it like a cut-out, with soft edges: a face or hair has it, and blended, without the depth glTF does
+# not write then, it would show the inside of the head
+TRANS_CLIPPING = 9.0
+CUTOUT = (1.0, TRANS_CLIPPING)
+SEE_THROUGH = (2.0, 3.0)
 
 
 def tint_nodes(mat, tint, alpha):
@@ -291,6 +296,54 @@ def tint_nodes(mat, tint, alpha):
         links.new(times.outputs[0], alpha_in)
 
 
+def pixels(img):
+    values = np.empty(len(img.pixels), dtype=np.float32)
+    img.pixels.foreach_get(values)
+    return values.reshape(img.size[1], img.size[0], -1)
+
+
+def masked_image(base, mask, floats):
+    """
+    A copy of the texture with Poiyomi's alpha mask in its alpha (glTF has no mask of its own), as the shader counts it; white with the
+    mask alone when the material has no texture. None when the material does not use the mask.
+    """
+    mode = floats.get("_MainAlphaMaskMode", 2.0)
+    if mode not in (1.0, 2.0, 3.0, 4.0):
+        return None
+    strength, offset, invert = floats.get("_AlphaMaskBlendStrength", 1.0), floats.get("_AlphaMaskValue", 0.0), floats.get("_AlphaMaskInvert", 0.0)
+    name = "%s + %s %s" % (base.name if base else "", mask.name, (mode, strength, offset, invert))
+    made = next((i for i in bpy.data.images if i.get("joi_masked") == name), None)
+    if made is not None:
+        return made
+    source = mask
+    if base is not None and tuple(mask.size) != tuple(base.size):
+        source = mask.copy()
+        source.scale(*base.size)
+    alpha = np.clip(pixels(source)[:, :, 0] * strength + (-offset if invert else offset), 0, 1)
+    if source is not mask:
+        bpy.data.images.remove(source)
+    if invert:
+        alpha = 1 - alpha
+    out = np.ones((*alpha.shape, 4), dtype=np.float32)
+    if base is not None:
+        own = pixels(base)
+        out[:, :, :min(4, own.shape[2])] = own[:, :, :4]
+    if mode == 1.0:
+        out[:, :, 3] = alpha
+    elif mode == 2.0:
+        out[:, :, 3] *= alpha
+    elif mode == 3.0:
+        out[:, :, 3] = np.clip(out[:, :, 3] + alpha, 0, 1)
+    else:
+        out[:, :, 3] = np.clip(out[:, :, 3] - alpha, 0, 1)
+    made = bpy.data.images.new((base or mask).name + " masked", alpha.shape[1], alpha.shape[0], alpha=True)
+    made["joi_masked"] = name
+    made.pixels.foreach_set(out.ravel())
+    made.update()
+    made.pack()
+    return made
+
+
 def setup_material(mat, spec, tex_dir):
     mat.use_nodes = True
     nodes, links = mat.node_tree.nodes, mat.node_tree.links
@@ -317,13 +370,23 @@ def setup_material(mat, spec, tex_dir):
     bsdf.inputs["Emission Color"].default_value = (0, 0, 0, 1)
     base_image = None
     mode = 0 if floats.get("_AlphaForceOpaque") else floats.get("_Mode", 0)
-    if "_MainTex" in textures:
-        tex = image_node(textures["_MainTex"])
-        if tex is not None:
-            base_image = tex.image
-            links.new(tex.outputs["Color"], bsdf.inputs["Base Color"])
-            if mode in CUTOUT + SEE_THROUGH:
-                links.new(tex.outputs["Alpha"], bsdf.inputs["Alpha"])
+    tex = image_node(textures["_MainTex"]) if "_MainTex" in textures else None
+    if "_AlphaMask" in textures and mode in CUTOUT + SEE_THROUGH:
+        mask = image_node(textures["_AlphaMask"])
+        if mask is not None:
+            image = mask.image
+            nodes.remove(mask)
+            if image.size[0] and (tex is None or tex.image.size[0]):
+                image = masked_image(tex.image if tex else None, image, floats)
+                if image is not None:
+                    if tex is None:
+                        tex = nodes.new("ShaderNodeTexImage")
+                    tex.image = image
+    if tex is not None:
+        base_image = tex.image
+        links.new(tex.outputs["Color"], bsdf.inputs["Base Color"])
+        if mode in CUTOUT + SEE_THROUGH:
+            links.new(tex.outputs["Alpha"], bsdf.inputs["Alpha"])
     if "_BumpMap" in textures:
         tex = image_node(textures["_BumpMap"], non_color=True)
         if tex is not None:
@@ -342,7 +405,8 @@ def setup_material(mat, spec, tex_dir):
     mt = mat.vrm_addon_extension.mtoon1
     if mode in CUTOUT:
         mt.alpha_mode = "MASK"
-        mt.alpha_cutoff = floats.get("_Cutoff", 0.5)
+        # the soft edge of TransClipping is cut in its middle
+        mt.alpha_cutoff = max(floats.get("_Cutoff", 0.5), 0.5) if mode == TRANS_CLIPPING else floats.get("_Cutoff", 0.5)
     elif mode in SEE_THROUGH:
         mt.alpha_mode = "BLEND"
     mt.double_sided = floats.get("_Cull", 2.0) == 0.0
@@ -470,22 +534,69 @@ def slots_as_in_unity(obj):
     return [i for i in dict.fromkeys(indices) if i < len(obj.material_slots)]
 
 
+def unity_mesh(cfg, obj):
+    """What the avatar in Unity tells of the mesh, None when nothing."""
+    entries = cfg.get("meshMaterials") or []
+    for name in (obj.name, re.sub(r"\.\d{3}$", "", obj.name)):
+        for entry in entries:
+            if entry.get("name") == name:
+                return entry
+    by_id = {e["id"]: e for e in entries if e.get("id")}
+    return next((by_id[i] for i in unity_renderer_ids(obj) if i in by_id), None) if by_id else None
+
+
+def set_shape_keys(cfg):
+    """Gives the shape keys the weights they have on the avatar in Unity; Unity numbers them as the FBX does, so before any is removed."""
+    for obj in bpy.data.objects:
+        if obj.type != "MESH" or obj.data.shape_keys is None:
+            continue
+        entry = unity_mesh(cfg, obj)
+        if entry is None or "weights" not in entry:
+            continue
+        keys = obj.data.shape_keys.key_blocks[1:]
+        if entry.get("name"):
+            for kb in keys:
+                kb.value = 0
+        for number, weight in entry["weights"].items():
+            if int(number) < len(keys):
+                keys[int(number)].value = min(max(weight / 100, 0), 1)
+
+
+def bake_weight(obj, kb):
+    """
+    Makes what the shape key does at its weight part of the mesh, and its weight 0. The key still ends where it did, so an expression that
+    takes it to 1 looks the same; the other keys keep their offsets.
+    """
+    if kb.value == 0:
+        return
+    keys = obj.data.shape_keys.key_blocks
+
+    def read(points):
+        values = np.empty(len(points) * 3, dtype=np.float32)
+        points.foreach_get("co", values)
+        return values
+
+    delta = (read(kb.data) - read(keys[0].data)) * kb.value
+    for other in keys:
+        if other != kb:
+            other.data.foreach_set("co", read(other.data) + delta)
+    obj.data.vertices.foreach_set("co", read(keys[0].data))
+    log("kept", obj.name, kb.name, "at", round(kb.value, 2))
+    kb.value = 0
+
+
 def wear_mesh_materials(cfg, unity):
     """
     Gives the meshes the materials they wear on the avatar in Unity. The materials are new ones: two meshes that share one in the FBX can
     wear different ones. Returns {material: key of the Unity material}.
     """
     entries = cfg.get("meshMaterials") or []
-    by_id = {e["id"]: e for e in entries if e.get("id")}
-    by_name = {e["name"]: e for e in entries if e.get("name")}
     made = {}
     found = 0
     for obj in bpy.data.objects:
         if obj.type != "MESH" or not entries:
             continue
-        entry = by_name.get(obj.name) or by_name.get(re.sub(r"\.\d{3}$", "", obj.name))
-        if entry is None and by_id:
-            entry = next((by_id[i] for i in unity_renderer_ids(obj) if i in by_id), None)
+        entry = unity_mesh(cfg, obj)
         if entry is None:
             continue
         found += 1
@@ -718,7 +829,8 @@ def prune_shape_keys(arm, cfg):
     Keeps only the shape keys some expression uses, the toggles (TOGGLE_KEYS), and cfg["keepShapeKeys"] ({mesh: [names]}).
     three.js runs every
     morph target of a mesh in the vertex shader, and the Looking Glass draws each mesh once per view (66 times), so a
-    face with 230 keys of which 40 are used costs most of the frame.
+    face with 230 keys of which 40 are used costs most of the frame. What a removed key does at its weight stays (the author fits a body to
+    its clothes so), and so does that of an expression's key, which the viewer sets to 0 between the expressions. A toggle keeps its weight.
     """
     used = {}
     for expression in arm.data.vrm_addon_extension.vrm1.expressions.all_name_to_expression_dict().values():
@@ -733,7 +845,10 @@ def prune_shape_keys(arm, cfg):
         keys = list(obj.data.shape_keys.key_blocks)
         before = len(keys) - 1
         for kb in keys[1:]:
-            if kb.name not in keep and not TOGGLE_KEYS.search(kb.name):
+            toggle = TOGGLE_KEYS.search(kb.name)
+            if kb.name in keep or not toggle:
+                bake_weight(obj, kb)
+            if kb.name not in keep and not toggle:
                 obj.shape_key_remove(kb)
         if obj.data.shape_keys is not None and len(obj.data.shape_keys.key_blocks) == 1:
             # only the basis left: no morph targets at all for this mesh
@@ -760,6 +875,7 @@ def main():
         describe_meshes(remove)
         write_report(cfg)
         remove_meshes(remove)
+        set_shape_keys(cfg)
         apply_negative_scales()
         log("step shape keys")
         clean_shape_keys(cfg)

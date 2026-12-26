@@ -22,7 +22,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Reads from a Unity prefab or scene which materials the meshes of an FBX wear: what the avatar's author put on them in Unity. They are
+ * Reads from a Unity prefab or scene which materials the meshes of an FBX wear and how their shape keys stand: what the avatar's author set in Unity. They are
  * there in two ways: as overrides on an instance of the FBX, which name a mesh only by the id Unity gave its renderer (the converter, which
  * knows the names, finds it by hashing them), or, when the instance was unpacked, as renderers of their own, named by their game objects.
  */
@@ -33,6 +33,9 @@ final class UnityRenderers {
     private static final Pattern OVERRIDE = Pattern.compile("- target:\\s*\\{fileID:\\s*(-?\\d+),\\s*guid:\\s*([0-9a-f]{32}),\\s*type:\\s*\\d+}"
             + "\\s*propertyPath:\\s*'?m_Materials\\.Array\\.data\\[(\\d{1,4})]'?\\s*value:[^\\n]*\\n"
             + "\\s*objectReference:\\s*\\{fileID:\\s*-?\\d+,\\s*guid:\\s*([0-9a-f]{32})");
+    private static final Pattern WEIGHT_OVERRIDE = Pattern.compile("- target:\\s*\\{fileID:\\s*(-?\\d+),\\s*guid:\\s*([0-9a-f]{32}),\\s*type:\\s*\\d+}"
+            + "\\s*propertyPath:\\s*'?m_BlendShapeWeights\\.Array\\.data\\[(\\d{1,5})]'?\\s*value:\\s*(-?[\\d.]+(?:[eE][-+]?\\d+)?)");
+    private static final Pattern WEIGHTS = Pattern.compile("\\n {2}m_BlendShapeWeights:((?:\\n {2}- [^\\n]*)+)");
     private static final Pattern MESH = Pattern.compile("m_Mesh:\\s*\\{fileID:\\s*-?\\d+,\\s*guid:\\s*([0-9a-f]{32})");
     private static final Pattern MATERIALS = Pattern.compile("\\n {2}m_Materials:\\n((?: {2}- [^\\n]*\\n(?: {4}[^\\n]*\\n)*)+)");
     private static final Pattern MATERIAL = Pattern.compile("- \\{fileID:\\s*-?\\d+(?:,\\s*guid:\\s*([0-9a-f]{32}))?");
@@ -52,12 +55,14 @@ final class UnityRenderers {
      * @param id    the id of its renderer in the FBX, null when it is known by its name
      * @param name  the name of its object, null when it is known by its id
      * @param slots the path of the {@code .mat} of each slot; a slot the source does not tell is not there
+     * @param weights the weight (0 to 100) of its shape keys by their number in the FBX; with an id only those that differ from the FBX's,
+     *              with a name all that are not 0
      */
-    record MeshMaterials(String id, String name, Map<Integer, String> slots) {
+    record MeshMaterials(String id, String name, Map<Integer, String> slots, Map<Integer, Double> weights) {
     }
 
     /** A renderer of an unpacked instance; its mesh is its own or, for a static one, that of the mesh filter beside it. */
-    private record Renderer(String gameObject, String meshGuid, Map<Integer, String> slots) {
+    private record Renderer(String gameObject, String meshGuid, Map<Integer, String> slots, Map<Integer, Double> weights) {
     }
 
     private final String fbx;
@@ -141,12 +146,23 @@ final class UnityRenderers {
         } else {
             Matcher list = MATERIALS.matcher(text);
             if (list.find()) {
+                Map<Integer, Double> weights = new TreeMap<>();
+                String values = first(WEIGHTS, text);
+                if (values != null) {
+                    String[] lines = values.strip().split("\\s*\\n\\s*");
+                    for (int key = 0; key < lines.length; key++) {
+                        double weight = number(lines[key].substring(1).strip());
+                        if (weight != 0) {
+                            weights.put(key, weight);
+                        }
+                    }
+                }
                 Map<Integer, String> slots = new TreeMap<>();
                 Matcher material = MATERIAL.matcher(list.group(1));
                 for (int slot = 0; material.find(); slot++) {
                     put(slots, slot, material.group(1));
                 }
-                renderers.add(new Renderer(first(GAME_OBJECT, text), first(MESH, text), slots));
+                renderers.add(new Renderer(first(GAME_OBJECT, text), first(MESH, text), slots, weights));
             }
         }
     }
@@ -157,8 +173,14 @@ final class UnityRenderers {
         Matcher matcher = OVERRIDE.matcher(text);
         while (matcher.find()) {
             if (matcher.group(2).equals(fbx)) {
-                put(meshes.computeIfAbsent(matcher.group(1), id -> new MeshMaterials(id, null, new TreeMap<>())).slots(), Integer.parseInt(matcher.group(3)),
+                put(meshes.computeIfAbsent(matcher.group(1), UnityRenderers::overridden).slots(), Integer.parseInt(matcher.group(3)),
                         matcher.group(4));
+            }
+        }
+        matcher = WEIGHT_OVERRIDE.matcher(text);
+        while (matcher.find()) {
+            if (matcher.group(2).equals(fbx)) {
+                meshes.computeIfAbsent(matcher.group(1), UnityRenderers::overridden).weights().put(Integer.parseInt(matcher.group(3)), number(matcher.group(4)));
             }
         }
         add(meshes.values());
@@ -171,14 +193,14 @@ final class UnityRenderers {
             String mesh = renderer.meshGuid() != null ? renderer.meshGuid() : filterMeshes.get(renderer.gameObject());
             String name = names.get(renderer.gameObject());
             if (name != null && fbx.equals(mesh)) {
-                byRoot.computeIfAbsent(root(renderer.gameObject()), r -> new LinkedHashMap<>()).putIfAbsent(name, new MeshMaterials(null, name, renderer.slots()));
+                byRoot.computeIfAbsent(root(renderer.gameObject()), r -> new LinkedHashMap<>()).putIfAbsent(name, new MeshMaterials(null, name, renderer.slots(), renderer.weights()));
             }
         }
         byRoot.values().forEach(meshes -> add(meshes.values()));
     }
 
     private void add(Collection<MeshMaterials> meshes) {
-        List<MeshMaterials> avatar = meshes.stream().filter(mesh -> !mesh.slots().isEmpty()).toList();
+        List<MeshMaterials> avatar = meshes.stream().filter(mesh -> !mesh.slots().isEmpty() || !mesh.weights().isEmpty()).toList();
         if (!avatar.isEmpty()) {
             instances.add(avatar);
         }
@@ -198,6 +220,18 @@ final class UnityRenderers {
         String path = guid == null ? null : pathOf.apply(guid);
         if (path != null) {
             slots.put(slot, path);
+        }
+    }
+
+    private static MeshMaterials overridden(String id) {
+        return new MeshMaterials(id, null, new TreeMap<>(), new TreeMap<>());
+    }
+
+    private static double number(String text) {
+        try {
+            return Double.parseDouble(text);
+        } catch (NumberFormatException e) {
+            return 0;
         }
     }
 

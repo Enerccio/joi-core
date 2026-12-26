@@ -6,16 +6,23 @@ import com.google.gson.JsonObject;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import javax.imageio.ImageIO;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.InputStream;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.within;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /** The converter script itself, in the real Blender with the VRM add-on, on a small avatar made here; skipped where Blender is not installed. */
@@ -53,11 +60,21 @@ class ConvertAvatarTest {
             for name, scale in (("Body", (1, 1, 1)), ("Garter", (-1, 1, 1))):
                 bpy.ops.mesh.primitive_cube_add(size=.2, location=(.1, 0, 1))
                 obj = bpy.context.object
-                obj.name = name
+                obj.name = obj.data.name = name
                 obj.scale = scale
                 obj.parent = arm
                 obj.vertex_groups.new(name="Hips").add(range(8), 1, "REPLACE")
                 obj.modifiers.new("Armature", "ARMATURE").object = arm
+            # keys that raise the top of the body: it is saved with the first on
+            body = bpy.data.objects["Body"]
+            body.shape_key_add(name="Basis")
+            for name, height in (("Tall", .5), ("Fit", .1), ("Hide hat", .2)):
+                key = body.shape_key_add(name=name, from_mix=False)
+                key.value = 0
+                for point in key.data:
+                    if point.co.z > 0:
+                        point.co.z += height
+            body.data.shape_keys.key_blocks["Tall"].value = 1
             # the first faces of the garter wear its second material: Unity's slot 0
             garter = bpy.data.objects["Garter"].data
             for name in ("Material.001", "Material.002"):
@@ -99,7 +116,7 @@ class ConvertAvatarTest {
         config.putAll(settings);
         Path script = dir.resolve("convert_avatar.py");
         try (InputStream in = ModelFiles.class.getResourceAsStream("convert_avatar.py")) {
-            Files.copy(in, script);
+            Files.copy(in, script, StandardCopyOption.REPLACE_EXISTING);
         }
         assertThat(blender(script, Files.writeString(dir.resolve("config.json"), new Gson().toJson(config)))).contains(logged);
         return ModelCapabilities.json(vrm.toFile());
@@ -129,6 +146,67 @@ class ConvertAvatarTest {
         assertThat(worn.get("Lace").getAsJsonObject("pbrMetallicRoughness").getAsJsonArray("baseColorFactor")).hasToString("[1,0,0,0.5]");
         assertThat(worn.get("Metal").getAsJsonObject("pbrMetallicRoughness").getAsJsonArray("baseColorFactor")).hasToString("[0,0,1,1]");
         assertThat(worn.get("Metal").has("alphaMode")).isFalse();
+    }
+
+    /** How high the body reaches. */
+    private static double height(JsonObject json) {
+        for (JsonElement mesh : json.getAsJsonArray("meshes")) {
+            if (mesh.getAsJsonObject().get("name").getAsString().startsWith("Body")) {
+                JsonObject primitive = mesh.getAsJsonObject().getAsJsonArray("primitives").get(0).getAsJsonObject();
+                return json.getAsJsonArray("accessors").get(primitive.getAsJsonObject("attributes").get("POSITION").getAsInt()).getAsJsonObject().getAsJsonArray("max")
+                        .get(1).getAsDouble();
+            }
+        }
+        throw new AssertionError("no body");
+    }
+
+    @Test
+    void aRemovedShapeKeyLeavesWhatItDidOnTheAvatar() throws Exception {
+        // the FBX's own weight when Unity tells none, then the scene's: "Tall" off, half of "Fit"; a toggle is kept as it stands
+        assertThat(height(convert(Map.of(), "kept Body Tall at 1.0"))).isCloseTo(1.6, within(0.001));
+        JsonObject json = convert(Map.of("meshMaterials", List.of(Map.of("name", "Body", "slots", Map.of(), "weights", Map.of("1", 50, "2", 100)))),
+                "kept Body Fit at 0.5", "shape keys Body 3 -> 1");
+        assertThat(height(json)).isCloseTo(1.15, within(0.001));
+        assertThat(json.getAsJsonArray("meshes")).anySatisfy(mesh -> {
+            assertThat(mesh.getAsJsonObject().get("name").getAsString()).startsWith("Body");
+            assertThat(mesh.getAsJsonObject().getAsJsonArray("weights").get(0).getAsDouble()).isEqualTo(1);
+        });
+    }
+
+    @Test
+    void transClippingIsACutOutAndTheAlphaMaskGoesIntoTheTexture() throws Exception {
+        // white, with a mask that is black on its left half
+        BufferedImage color = new BufferedImage(8, 8, BufferedImage.TYPE_INT_RGB);
+        BufferedImage mask = new BufferedImage(4, 4, BufferedImage.TYPE_INT_RGB);
+        for (int i = 0; i < 64; i++) {
+            color.setRGB(i % 8, i / 8, 0xFFFFFF);
+            mask.setRGB(i % 8 / 2, i / 16, i % 8 < 4 ? 0 : 0xFFFFFF);
+        }
+        ImageIO.write(color, "png", dir.resolve("color.png").toFile());
+        ImageIO.write(mask, "png", dir.resolve("mask.png").toFile());
+        Map<String, Object> materials = Map.of("a/Face.mat", Map.of("name", "Face", "floats", Map.of("_Mode", 9.0, "_Cutoff", 0.01), "textures",
+                Map.of("_MainTex", "color.png", "_AlphaMask", "mask.png")));
+        JsonObject json = convert(Map.of("textureDir", dir.toString(), "materialsJson",
+                Files.writeString(dir.resolve("materials.json"), new Gson().toJson(materials)).toString(), "meshMaterials",
+                List.of(Map.of("name", "Garter", "slots", Map.of("0", "a/Face.mat")))), "material Face <- Face (avatar)");
+        JsonObject face = null;
+        for (JsonElement material : json.getAsJsonArray("materials")) {
+            if (material.getAsJsonObject().get("name").getAsString().equals("Face")) {
+                face = material.getAsJsonObject();
+            }
+        }
+        assertThat(face).isNotNull();
+        assertThat(face.get("alphaMode").getAsString()).isEqualTo("MASK");
+        JsonObject texture = json.getAsJsonArray("textures").get(face.getAsJsonObject("pbrMetallicRoughness").getAsJsonObject("baseColorTexture").get("index").getAsInt())
+                .getAsJsonObject();
+        JsonObject view = json.getAsJsonArray("bufferViews").get(json.getAsJsonArray("images").get(texture.get("source").getAsInt()).getAsJsonObject()
+                .get("bufferView").getAsInt()).getAsJsonObject();
+        byte[] vrm = Files.readAllBytes(dir.resolve("avatar.vrm"));
+        int binary = 20 + ByteBuffer.wrap(vrm).order(ByteOrder.LITTLE_ENDIAN).getInt(12) + 8;
+        BufferedImage image = ImageIO.read(new ByteArrayInputStream(vrm, binary + (view.has("byteOffset") ? view.get("byteOffset").getAsInt() : 0),
+                view.get("byteLength").getAsInt()));
+        assertThat(image.getRGB(0, 4) >>> 24).isZero();
+        assertThat(image.getRGB(7, 4)).isEqualTo(0xFFFFFFFF);
     }
 
     @Test
