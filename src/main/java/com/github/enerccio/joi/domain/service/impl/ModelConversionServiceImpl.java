@@ -185,7 +185,13 @@ public class ModelConversionServiceImpl implements ModelConversionService, Dispo
             Path reportFile = work.resolve("report.json");
             Path script = Blender.script(getClass(), SCRIPT, work);
             Path config = work.resolve("config.json");
-            Files.writeString(config, gson.toJson(config(model, source, fbxPath, materialsJson, output, reportFile)), StandardCharsets.UTF_8);
+            Map<String, Object> settings = config(model, source, fbxPath, materialsJson, output, reportFile);
+            ConversionSource.MeshMaterials worn = source.meshMaterials(fbxPath);
+            if (worn != null) {
+                settings.put("meshMaterials", worn.meshes());
+                emit(id, tail, "Took the materials of " + worn.meshes().size() + " meshes from " + worn.file() + ".");
+            }
+            Files.writeString(config, gson.toJson(settings), StandardCharsets.UTF_8);
 
             String executable = blenderExecutable();
             emit(id, tail, "Running " + executable + "…");

@@ -108,4 +108,37 @@ class ConversionSourceTest {
         assertThat(dir.resolve("work/ok/model.fbx")).exists();
         assertThat(Files.exists(dir.resolve("work/../evil.fbx"))).isFalse();
     }
+
+    private ConversionSource withAvatars(Asset... avatars) throws Exception {
+        List<Asset> assets = new java.util.ArrayList<>(List.of(new Asset(FBX, "A/avatar.fbx", new byte[1], meta(FBX)),
+                new Asset(MAT, "A/One.mat", material("One", TEX, NRM).getBytes(StandardCharsets.UTF_8), meta(MAT)),
+                new Asset(PROP, "A/Two.mat", material("Two", TEX, NRM).getBytes(StandardCharsets.UTF_8), meta(PROP))));
+        assets.addAll(List.of(avatars));
+        File file = unityPackage(dir.resolve("worn.unitypackage").toFile(), assets.toArray(Asset[]::new));
+        return ConversionSource.unpack(file, file.getName(), dir.resolve("worn"));
+    }
+
+    private static Asset text(String guid, String path, String content) {
+        return new Asset(guid, path, content.getBytes(StandardCharsets.UTF_8), meta(guid));
+    }
+
+    @Test
+    void thePrefabWithTheMostSlotsTellsWhatTheMeshesWear() throws Exception {
+        ConversionSource source = withAvatars(text(ANIM, "A/A.prefab", prefab(FBX, "-5", MAT)), text(HELPER, "A/B.prefab", prefab(FBX, "-5", PROP, MAT, TEX)),
+                text(NRM, "A/Open me.unity", scene(FBX, MAT, PROP)));
+        ConversionSource.MeshMaterials worn = source.meshMaterials("A/avatar.fbx");
+        assertThat(worn.file()).isEqualTo("A/B.prefab");
+        // a reference to what is no material of the source is left out
+        assertThat(worn.meshes()).containsExactly(Map.of("id", "-5", "slots", Map.of(0, "A/Two.mat", 1, "A/One.mat")));
+        assertThat(source.meshMaterials("A/other.fbx")).isNull();
+    }
+
+    @Test
+    void anUnpackedAvatarTellsItByTheNamesOfItsMeshes() throws Exception {
+        ConversionSource source = withAvatars(text(ANIM, "A/Other.prefab", prefab(HELPER, "-5", MAT)), text(HELPER, "A/Binary.unity", "\0\0binary"),
+                text(NRM, "A/Open me.unity", scene(FBX, MAT, PROP)));
+        ConversionSource.MeshMaterials worn = source.meshMaterials("A/avatar.fbx");
+        assertThat(worn.file()).isEqualTo("A/Open me.unity");
+        assertThat(worn.meshes()).containsExactly(Map.of("name", "Body", "slots", Map.of(1, "A/One.mat")), Map.of("name", "Hat: 1", "slots", Map.of(0, "A/Two.mat")));
+    }
 }

@@ -7,6 +7,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
 import java.util.Enumeration;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -21,15 +22,15 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
 /**
- * The files of an upload unpacked for a conversion, in a work folder: the FBX, its {@code .meta}, the Unity materials
- * and the textures, at their paths in the zip or the package. A package's other assets (animations, sounds, prefabs,
- * scripts) are left out. It also reads what Unity knew of them: the GUID of each file (from the {@code .meta} files, or
+ * The files of an upload unpacked for a conversion, in a work folder: the FBX, its {@code .meta}, the Unity materials,
+ * the textures and the prefabs and scenes (they tell which mesh wears which material), at their paths in the zip or the package. A
+ * package's other assets (animations, sounds, scripts) are left out. It also reads what Unity knew of them: the GUID of each file (from the {@code .meta} files, or
  * the folders of a package), so the materials find their textures and the FBX its materials.
  */
 public final class ConversionSource {
 
     /** What a conversion needs from a package; everything else stays packed. */
-    private static final Set<String> NEEDED = Set.of("fbx", "mat", "png", "jpg", "jpeg", "tga", "tif", "tiff", "bmp", "psd", "exr");
+    private static final Set<String> NEEDED = Set.of("fbx", "mat", "png", "jpg", "jpeg", "tga", "tif", "tiff", "bmp", "psd", "exr", "prefab", "unity");
 
     private static final Pattern GUID = Pattern.compile("^guid: ([0-9a-f]{32})", Pattern.MULTILINE);
     private static final Pattern REF_GUID = Pattern.compile("guid: ([0-9a-f]{32})");
@@ -167,6 +168,59 @@ public final class ConversionSource {
         return map;
     }
 
+    /** What the meshes of the FBX wear, and the prefab or scene it was read from. */
+    public record MeshMaterials(String file, List<Map<String, Object>> meshes) {
+    }
+
+    /**
+     * Which Unity materials the meshes of the FBX wear on the avatar its author made of it: read from the package's prefabs, else from its
+     * scenes. With several, the one that tells the most slots counts, the first by its path among equals.
+     *
+     * @return for the converter {@code [{id, name, slots: {slot: path of the .mat}}]}, a mesh by the id of its renderer or by its name;
+     * null when no prefab or scene has the FBX
+     */
+    public MeshMaterials meshMaterials(String fbx) throws IOException {
+        String guid = pathsByGuid.entrySet().stream().filter(entry -> entry.getValue().equals(fbx)).map(Map.Entry::getKey).findFirst().orElse(null);
+        if (guid == null) {
+            return null;
+        }
+        for (String extension : List.of(".prefab", ".unity")) {
+            String best = null;
+            List<UnityRenderers.MeshMaterials> avatar = List.of();
+            try (Stream<Path> files = Files.walk(root)) {
+                for (Path file : files.filter(p -> Files.isRegularFile(p) && p.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(extension)).sorted().toList()) {
+                    for (List<UnityRenderers.MeshMaterials> candidate : UnityRenderers.read(file, guid, this::materialPath)) {
+                        if (UnityRenderers.slots(candidate) > UnityRenderers.slots(avatar)) {
+                            best = root.relativize(file).toString().replace(File.separatorChar, '/');
+                            avatar = candidate;
+                        }
+                    }
+                }
+            }
+            if (best != null) {
+                List<Map<String, Object>> meshes = new ArrayList<>();
+                for (UnityRenderers.MeshMaterials mesh : avatar) {
+                    Map<String, Object> entry = new LinkedHashMap<>();
+                    if (mesh.id() != null) {
+                        entry.put("id", mesh.id());
+                    }
+                    if (mesh.name() != null) {
+                        entry.put("name", mesh.name());
+                    }
+                    entry.put("slots", mesh.slots());
+                    meshes.add(entry);
+                }
+                return new MeshMaterials(best, meshes);
+            }
+        }
+        return null;
+    }
+
+    private String materialPath(String guid) {
+        String path = pathOf(guid);
+        return path != null && path.toLowerCase(Locale.ROOT).endsWith(".mat") ? path : null;
+    }
+
     /** The path when it stays inside the folder ({@code a/b.png}), null otherwise. */
     static String safe(String path) {
         if (path == null) {
@@ -179,7 +233,7 @@ public final class ConversionSource {
         if (normalized.isEmpty() || normalized.matches("^[A-Za-z]:.*")) {
             return null;
         }
-        java.util.List<String> parts = new java.util.ArrayList<>();
+        List<String> parts = new ArrayList<>();
         for (String part : normalized.split("/")) {
             if (part.equals("..") || part.equals(".")) {
                 return null;

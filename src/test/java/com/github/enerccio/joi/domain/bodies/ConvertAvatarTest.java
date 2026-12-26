@@ -10,6 +10,7 @@ import java.io.File;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
@@ -57,11 +58,20 @@ class ConvertAvatarTest {
                 obj.parent = arm
                 obj.vertex_groups.new(name="Hips").add(range(8), 1, "REPLACE")
                 obj.modifiers.new("Armature", "ARMATURE").object = arm
+            # the first faces of the garter wear its second material: Unity's slot 0
+            garter = bpy.data.objects["Garter"].data
+            for name in ("Material.001", "Material.002"):
+                garter.materials.append(bpy.data.materials.new(name))
+            for polygon in garter.polygons:
+                polygon.material_index = 1 if polygon.index < 3 else 0
             bpy.ops.export_scene.fbx(filepath=sys.argv[-1], add_leaf_bones=False)
             """;
 
     private static final List<String> BONES = List.of("Hips", "Spine", "Chest", "Neck", "Head", "LeftUpperArm", "LeftLowerArm", "LeftHand", "RightUpperArm",
             "RightLowerArm", "RightHand", "LeftUpperLeg", "LeftLowerLeg", "LeftFoot", "RightUpperLeg", "RightLowerLeg", "RightFoot");
+
+    /** The hash of "Type:SkinnedMeshRenderer->//RootNode/root/Garter/SkinnedMeshRenderer0". */
+    private static final String GARTER_ID = "8478321190007080349";
 
     @TempDir
     Path dir;
@@ -76,25 +86,54 @@ class ConvertAvatarTest {
         return output;
     }
 
-    @Test
-    void aMirroredMeshIsExportedWithoutItsNegativeScale() throws Exception {
+    /** The avatar converted with what the config adds; its glTF JSON. */
+    private JsonObject convert(Map<String, Object> settings, String... logged) throws Exception {
         assumeTrue(new File(MAC_BLENDER).canExecute(), "needs Blender");
         Path fbx = dir.resolve("avatar.fbx");
         blender(Files.writeString(dir.resolve("avatar.py"), AVATAR), fbx);
-
         StringBuilder meta = new StringBuilder("  humanDescription:\n    human:\n");
         BONES.forEach(bone -> meta.append("    - boneName: ").append(bone).append("\n      humanName: ").append(bone).append("\n"));
         Path vrm = dir.resolve("avatar.vrm");
-        Path config = Files.writeString(dir.resolve("config.json"), new Gson().toJson(Map.of("fbx", fbx.toString(), "output", vrm.toString(),
-                "report", dir.resolve("report.json").toString(), "unityMeta", Files.writeString(dir.resolve("avatar.fbx.meta"), meta).toString())));
+        Map<String, Object> config = new HashMap<>(Map.of("fbx", fbx.toString(), "output", vrm.toString(), "report", dir.resolve("report.json").toString(),
+                "unityMeta", Files.writeString(dir.resolve("avatar.fbx.meta"), meta).toString()));
+        config.putAll(settings);
         Path script = dir.resolve("convert_avatar.py");
         try (InputStream in = ModelFiles.class.getResourceAsStream("convert_avatar.py")) {
             Files.copy(in, script);
         }
+        assertThat(blender(script, Files.writeString(dir.resolve("config.json"), new Gson().toJson(config)))).contains(logged);
+        return ModelCapabilities.json(vrm.toFile());
+    }
 
-        assertThat(blender(script, config)).contains("[convert] applied the negative scale of Garter", "[convert] done")
-                .doesNotContain("applied the negative scale of Body");
-        JsonObject json = ModelCapabilities.json(vrm.toFile());
+    @Test
+    void theMeshesWearWhatTheyWearInUnity() throws Exception {
+        Map<String, Object> materials = Map.of("a/Lace.mat", Map.of("name", "Lace", "floats", Map.of("_Mode", 2.0), "colors", Map.of("_Color", List.of(1, 0, 0, 0.5))),
+                "a/Metal.mat", Map.of("name", "Metal", "floats", Map.of(), "colors", Map.of("_Color", List.of(0, 0, 1, 0.5))));
+        // the id Unity gives the renderer of "Garter" under the root of the FBX
+        JsonObject json = convert(Map.of("materialsJson", Files.writeString(dir.resolve("materials.json"), new Gson().toJson(materials)).toString(), "meshMaterials",
+                List.of(Map.of("id", GARTER_ID, "slots", Map.of("0", "a/Lace.mat", "1", "a/Metal.mat")))), "their materials from the avatar in Unity: 1");
+        Map<String, JsonObject> worn = new HashMap<>();
+        for (JsonElement mesh : json.getAsJsonArray("meshes")) {
+            for (JsonElement primitive : mesh.getAsJsonObject().getAsJsonArray("primitives")) {
+                if (primitive.getAsJsonObject().has("material")) {
+                    JsonObject material = json.getAsJsonArray("materials").get(primitive.getAsJsonObject().get("material").getAsInt()).getAsJsonObject();
+                    int indices = json.getAsJsonArray("accessors").get(primitive.getAsJsonObject().get("indices").getAsInt()).getAsJsonObject().get("count").getAsInt();
+                    // three of the six faces of the cube each; the count tells the material was read off a real part
+                    assertThat(indices).isEqualTo(18);
+                    worn.put(material.get("name").getAsString(), material);
+                }
+            }
+        }
+        assertThat(worn).containsOnlyKeys("Lace", "Metal");
+        assertThat(worn.get("Lace").get("alphaMode").getAsString()).isEqualTo("BLEND");
+        assertThat(worn.get("Lace").getAsJsonObject("pbrMetallicRoughness").getAsJsonArray("baseColorFactor")).hasToString("[1,0,0,0.5]");
+        assertThat(worn.get("Metal").getAsJsonObject("pbrMetallicRoughness").getAsJsonArray("baseColorFactor")).hasToString("[0,0,1,1]");
+        assertThat(worn.get("Metal").has("alphaMode")).isFalse();
+    }
+
+    @Test
+    void aMirroredMeshIsExportedWithoutItsNegativeScale() throws Exception {
+        JsonObject json = convert(Map.of(), "[convert] applied the negative scale of Garter", "[convert] done");
         assertThat(json.getAsJsonObject("extensions").has("VRMC_vrm")).isTrue();
         assertThat(json.getAsJsonArray("nodes")).extracting(node -> node.getAsJsonObject().get("name").getAsString()).contains("Body", "Garter");
         for (JsonElement node : json.getAsJsonArray("nodes")) {

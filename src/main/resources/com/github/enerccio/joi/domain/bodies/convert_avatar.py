@@ -14,6 +14,8 @@ The config (JSON) names the files and what to change; everything but the files h
     materialsJson  the Unity materials: {key: {name, file, textures: {property: path}, colors, floats}}
     textureDir     what the texture paths are relative to
     materialMap    {FBX material: key of a Unity material} (else matched by name)
+    meshMaterials  [{id or name, slots: {slot: key of a Unity material}}]: what the meshes wear on the avatar in Unity, before
+                   materialMap; id is the one Unity gave the mesh's renderer
     maxTextureSize textures are scaled down to it (2048)
     removeMeshes   meshes to leave out (the user's choice: props, alternative outfits)
     faceMesh       the mesh with the face keys (else the one with the most viseme and blink keys)
@@ -245,6 +247,50 @@ def export_errors(arm):
         return []
 
 
+def linear(value):
+    """A color channel of Unity (sRGB) as glTF counts it."""
+    value = min(max(value, 0.0), 1.0)
+    return value / 12.92 if value <= 0.04045 else ((value + 0.055) / 1.055) ** 2.4
+
+
+# _Mode of Poiyomi and the standard shader: cut-out, and those that let through what is behind (fade, transparent, Poiyomi's TransClipping)
+CUTOUT = (1.0,)
+SEE_THROUGH = (2.0, 3.0, 9.0)
+
+
+def tint_nodes(mat, tint, alpha):
+    """
+    Multiplies the color and the alpha the shader gets by the material's color, in nodes the glTF exporter reads as its base color
+    factor: a material the add-on does not export as MToon has it only in them.
+    """
+    nodes, links = mat.node_tree.nodes, mat.node_tree.links
+    bsdf = next((n for n in nodes if n.type == "BSDF_PRINCIPLED"), None)
+    if bsdf is None:
+        return
+    color_in, alpha_in = bsdf.inputs["Base Color"], bsdf.inputs["Alpha"]
+    if not color_in.is_linked:
+        color_in.default_value = (*tint, 1.0)
+    elif tint != (1.0, 1.0, 1.0):
+        source = color_in.links[0].from_socket
+        mix = nodes.new("ShaderNodeMix")
+        mix.data_type = "RGBA"
+        mix.blend_type = "MULTIPLY"
+        mix.inputs["Factor"].default_value = 1.0
+        inputs = [i for i in mix.inputs if i.type == "RGBA"]
+        inputs[1].default_value = (*tint, 1.0)
+        links.new(source, inputs[0])
+        links.new(next(o for o in mix.outputs if o.type == "RGBA"), color_in)
+    if not alpha_in.is_linked:
+        alpha_in.default_value = alpha
+    elif alpha != 1.0:
+        source = alpha_in.links[0].from_socket
+        times = nodes.new("ShaderNodeMath")
+        times.operation = "MULTIPLY"
+        times.inputs[1].default_value = alpha
+        links.new(source, times.inputs[0])
+        links.new(times.outputs[0], alpha_in)
+
+
 def setup_material(mat, spec, tex_dir):
     mat.use_nodes = True
     nodes, links = mat.node_tree.nodes, mat.node_tree.links
@@ -270,13 +316,13 @@ def setup_material(mat, spec, tex_dir):
     bsdf.inputs["Emission Strength"].default_value = 0.0
     bsdf.inputs["Emission Color"].default_value = (0, 0, 0, 1)
     base_image = None
-    mode = floats.get("_Mode", 0)
+    mode = 0 if floats.get("_AlphaForceOpaque") else floats.get("_Mode", 0)
     if "_MainTex" in textures:
         tex = image_node(textures["_MainTex"])
         if tex is not None:
             base_image = tex.image
             links.new(tex.outputs["Color"], bsdf.inputs["Base Color"])
-            if mode in (1.0, 3.0):
+            if mode in CUTOUT + SEE_THROUGH:
                 links.new(tex.outputs["Alpha"], bsdf.inputs["Alpha"])
     if "_BumpMap" in textures:
         tex = image_node(textures["_BumpMap"], non_color=True)
@@ -294,10 +340,10 @@ def setup_material(mat, spec, tex_dir):
 
     bpy.ops.vrm.convert_material_to_mtoon1(material_name=mat.name)
     mt = mat.vrm_addon_extension.mtoon1
-    if mode == 1.0:
+    if mode in CUTOUT:
         mt.alpha_mode = "MASK"
         mt.alpha_cutoff = floats.get("_Cutoff", 0.5)
-    elif mode == 3.0:
+    elif mode in SEE_THROUGH:
         mt.alpha_mode = "BLEND"
     mt.double_sided = floats.get("_Cull", 2.0) == 0.0
     if not has_emission:
@@ -306,7 +352,15 @@ def setup_material(mat, spec, tex_dir):
     if base_image is not None:
         # the shade is the lit color darkened by shade_color_factor, not a flat color
         toon.shade_multiply_texture.index.source = base_image
-    toon.shade_color_factor = (0.72, 0.68, 0.78)
+    tint = (1.0, 1.0, 1.0)
+    color = spec.get("colors", {}).get("_Color")
+    if color:
+        tint = tuple(linear(c) for c in color[:3])
+        alpha = min(max(color[3], 0.0), 1.0) if mode in SEE_THROUGH else 1.0
+        mt.pbr_metallic_roughness.base_color_factor = (*tint, alpha)
+        if not mt.enabled:
+            tint_nodes(mat, tint, alpha)
+    toon.shade_color_factor = tuple(shade * c for shade, c in zip((0.72, 0.68, 0.78), tint))
     toon.shading_toony_factor = 0.85
     toon.parametric_rim_color_factor = (0.25, 0.9, 1.0)
     toon.parametric_rim_fresnel_power_factor = 4.0
@@ -345,16 +399,127 @@ def match_by_name(fbx_name, unity):
     return near[0] if near else None
 
 
+MASK64 = (1 << 64) - 1
+
+
+def xxhash64(data):
+    """The 64-bit xxHash (seed 0), which Python does not come with."""
+    p1, p2, p3, p4, p5 = (11400714785074694791, 14029467366897019727, 1609587929392839161, 9650029242287828579, 2870177450012600261)
+
+    def turn(x, bits):
+        return ((x << bits) | (x >> (64 - bits))) & MASK64
+
+    def mix(acc, lane):
+        return (turn((acc + lane * p2) & MASK64, 31) * p1) & MASK64
+
+    def number(at, size):
+        return int.from_bytes(data[at:at + size], "little")
+
+    at, length = 0, len(data)
+    if length >= 32:
+        lanes = [(p1 + p2) & MASK64, p2, 0, -p1 & MASK64]
+        while at <= length - 32:
+            for i in range(4):
+                lanes[i] = mix(lanes[i], number(at, 8))
+                at += 8
+        value = (turn(lanes[0], 1) + turn(lanes[1], 7) + turn(lanes[2], 12) + turn(lanes[3], 18)) & MASK64
+        for lane in lanes:
+            value = ((value ^ mix(0, lane)) * p1 + p4) & MASK64
+    else:
+        value = p5
+    value = (value + length) & MASK64
+    while at + 8 <= length:
+        value = (turn(value ^ mix(0, number(at, 8)), 27) * p1 + p4) & MASK64
+        at += 8
+    if at + 4 <= length:
+        value = (turn(value ^ (number(at, 4) * p1 & MASK64), 23) * p2 + p3) & MASK64
+        at += 4
+    while at < length:
+        value = (turn(value ^ (data[at] * p5 & MASK64), 11) * p1) & MASK64
+        at += 1
+    value = ((value ^ (value >> 33)) * p2) & MASK64
+    value = ((value ^ (value >> 29)) * p3) & MASK64
+    return value ^ (value >> 32)
+
+
+def unity_renderer_ids(obj):
+    """
+    The ids Unity can have given the renderer of the mesh: a hash of its kind and its path in the FBX (fileIdsGeneration 2 of the model
+    importer). Blender puts a skinned mesh under its armature and marks a name it has twice (".001"), so the path is tried both ways.
+    """
+    chain = []
+    parent = obj.parent
+    while parent is not None:
+        chain.insert(0, parent.name)
+        parent = parent.parent
+    ids = set()
+    for name in {obj.name, re.sub(r"\.\d{3}$", "", obj.name)}:
+        for start in range(len(chain) + 1):
+            path = "/".join(chain[start:] + [name])
+            for root in ("//RootNode/root/", "//RootNode/"):
+                for kind in ("SkinnedMeshRenderer", "MeshRenderer"):
+                    value = xxhash64(("Type:%s->%s%s/%s0" % (kind, root, path, kind)).encode("utf-8"))
+                    ids.add(str(value - (1 << 64) if value >> 63 else value))
+    return ids
+
+
+def slots_as_in_unity(obj):
+    """The material slots in the order Unity numbers them: as the faces first use them, without those no face uses."""
+    indices = [0] * len(obj.data.polygons)
+    obj.data.polygons.foreach_get("material_index", indices)
+    return [i for i in dict.fromkeys(indices) if i < len(obj.material_slots)]
+
+
+def wear_mesh_materials(cfg, unity):
+    """
+    Gives the meshes the materials they wear on the avatar in Unity. The materials are new ones: two meshes that share one in the FBX can
+    wear different ones. Returns {material: key of the Unity material}.
+    """
+    entries = cfg.get("meshMaterials") or []
+    by_id = {e["id"]: e for e in entries if e.get("id")}
+    by_name = {e["name"]: e for e in entries if e.get("name")}
+    made = {}
+    found = 0
+    for obj in bpy.data.objects:
+        if obj.type != "MESH" or not entries:
+            continue
+        entry = by_name.get(obj.name) or by_name.get(re.sub(r"\.\d{3}$", "", obj.name))
+        if entry is None and by_id:
+            entry = next((by_id[i] for i in unity_renderer_ids(obj) if i in by_id), None)
+        if entry is None:
+            continue
+        found += 1
+        if obj.data.users > 1:
+            obj.data = obj.data.copy()
+        for number, index in enumerate(slots_as_in_unity(obj)):
+            key = entry["slots"].get(str(number))
+            if key not in unity:
+                continue
+            if key not in made:
+                made[key] = bpy.data.materials.new(unity[key].get("name") or "Material")
+            obj.material_slots[index].material = made[key]
+    if entries:
+        log("meshes with their materials from the avatar in Unity:", found)
+        if not found:
+            warn("the materials of the avatar in Unity fit no mesh of the FBX: they were matched by name")
+    return {material: key for key, material in made.items()}
+
+
 def setup_materials(cfg):
     unity = {}
     if cfg.get("materialsJson"):
         with open(cfg["materialsJson"], encoding="utf-8") as f:
             unity = json.load(f)
     mapping = cfg.get("materialMap", {})
-    used = {s.material for o in bpy.data.objects if o.type == "MESH" for s in o.material_slots if s.material}
+    worn = wear_mesh_materials(cfg, unity)
+    # a slot no face uses is not exported
+    used = {o.material_slots[i].material for o in bpy.data.objects if o.type == "MESH" for i in slots_as_in_unity(o)} - {None}
     for mat in sorted(used, key=lambda m: m.name):
-        key = mapping.get(mat.name)
-        how = "meta"
+        key = worn.get(mat)
+        how = "avatar"
+        if key is None:
+            key = mapping.get(mat.name)
+            how = "meta"
         if key not in unity:
             key = match_by_name(mat.name, unity)
             how = "name"

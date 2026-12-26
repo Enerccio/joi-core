@@ -1,0 +1,213 @@
+package com.github.enerccio.joi.domain.bodies;
+
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.function.Function;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * Reads from a Unity prefab or scene which materials the meshes of an FBX wear: what the avatar's author put on them in Unity. They are
+ * there in two ways: as overrides on an instance of the FBX, which name a mesh only by the id Unity gave its renderer (the converter, which
+ * knows the names, finds it by hashing them), or, when the instance was unpacked, as renderers of their own, named by their game objects.
+ */
+final class UnityRenderers {
+
+    private static final Pattern DOCUMENT = Pattern.compile("^--- !u!(\\d+) &(-?\\d+)");
+    /** An override of one material slot; Unity breaks long lines, so any space between the parts may be a line break. */
+    private static final Pattern OVERRIDE = Pattern.compile("- target:\\s*\\{fileID:\\s*(-?\\d+),\\s*guid:\\s*([0-9a-f]{32}),\\s*type:\\s*\\d+}"
+            + "\\s*propertyPath:\\s*'?m_Materials\\.Array\\.data\\[(\\d{1,4})]'?\\s*value:[^\\n]*\\n"
+            + "\\s*objectReference:\\s*\\{fileID:\\s*-?\\d+,\\s*guid:\\s*([0-9a-f]{32})");
+    private static final Pattern MESH = Pattern.compile("m_Mesh:\\s*\\{fileID:\\s*-?\\d+,\\s*guid:\\s*([0-9a-f]{32})");
+    private static final Pattern MATERIALS = Pattern.compile("\\n {2}m_Materials:\\n((?: {2}- [^\\n]*\\n(?: {4}[^\\n]*\\n)*)+)");
+    private static final Pattern MATERIAL = Pattern.compile("- \\{fileID:\\s*-?\\d+(?:,\\s*guid:\\s*([0-9a-f]{32}))?");
+    private static final Pattern GAME_OBJECT = Pattern.compile("\\n {2}m_GameObject:\\s*\\{fileID:\\s*(-?\\d+)");
+    private static final Pattern FATHER = Pattern.compile("\\n {2}m_Father:\\s*\\{fileID:\\s*(-?\\d+)");
+    private static final Pattern NAME = Pattern.compile("\\n {2}m_Name: ([^\\n]*)");
+
+    private static final String PREFAB_INSTANCE = "1001";
+    private static final String GAME_OBJECT_TYPE = "1";
+    private static final Set<String> TRANSFORMS = Set.of("4", "224");
+    private static final Set<String> RENDERERS = Set.of("23", "137");
+    private static final String MESH_FILTER = "33";
+
+    /**
+     * The materials of a mesh.
+     *
+     * @param id    the id of its renderer in the FBX, null when it is known by its name
+     * @param name  the name of its object, null when it is known by its id
+     * @param slots the path of the {@code .mat} of each slot; a slot the source does not tell is not there
+     */
+    record MeshMaterials(String id, String name, Map<Integer, String> slots) {
+    }
+
+    /** A renderer of an unpacked instance; its mesh is its own or, for a static one, that of the mesh filter beside it. */
+    private record Renderer(String gameObject, String meshGuid, Map<Integer, String> slots) {
+    }
+
+    private final String fbx;
+    private final Function<String, String> pathOf;
+    private final List<List<MeshMaterials>> instances = new ArrayList<>();
+    private final List<Renderer> renderers = new ArrayList<>();
+    private final Map<String, String> names = new HashMap<>();
+    private final Map<String, String> filterMeshes = new HashMap<>();
+    /** Transform to the game object it is of, to its father; the game object to its transform. */
+    private final Map<String, String> fathers = new HashMap<>();
+    private final Map<String, String> transforms = new HashMap<>();
+
+    private UnityRenderers(String fbx, Function<String, String> pathOf) {
+        this.fbx = fbx;
+        this.pathOf = pathOf;
+    }
+
+    /**
+     * The avatars made of the FBX in the file, each with the materials of its meshes.
+     *
+     * @param file   the prefab or scene; nothing is read from one Unity saved as binary
+     * @param fbx    the GUID of the FBX
+     * @param pathOf the path of the material with a GUID, null when it is not in the source
+     */
+    static List<List<MeshMaterials>> read(Path file, String fbx, Function<String, String> pathOf) throws IOException {
+        try (InputStream in = Files.newInputStream(file)) {
+            if (!Arrays.equals(in.readNBytes(5), "%YAML".getBytes(StandardCharsets.US_ASCII))) {
+                return List.of();
+            }
+        }
+        UnityRenderers reader = new UnityRenderers(fbx, pathOf);
+        // a scene can have tens of megabytes: one of its objects at a time, and only those of the kinds that tell something
+        try (BufferedReader in = new BufferedReader(new InputStreamReader(Files.newInputStream(file), StandardCharsets.UTF_8))) {
+            String type = null;
+            String id = null;
+            StringBuilder text = new StringBuilder();
+            for (String line; (line = in.readLine()) != null; ) {
+                Matcher matcher = line.startsWith("--- ") ? DOCUMENT.matcher(line) : null;
+                if (matcher != null && matcher.find()) {
+                    reader.document(type, id, text.toString());
+                    text.setLength(0);
+                    type = matcher.group(1);
+                    id = matcher.group(2);
+                } else if (needed(type)) {
+                    text.append(line).append('\n');
+                }
+            }
+            reader.document(type, id, text.toString());
+        }
+        reader.addUnpacked();
+        return reader.instances;
+    }
+
+    /** How many slots the avatar tells. */
+    static int slots(Collection<MeshMaterials> avatar) {
+        return avatar.stream().mapToInt(mesh -> mesh.slots().size()).sum();
+    }
+
+    private static boolean needed(String type) {
+        return type != null && (type.equals(PREFAB_INSTANCE) || type.equals(GAME_OBJECT_TYPE) || type.equals(MESH_FILTER) || TRANSFORMS.contains(type)
+                || RENDERERS.contains(type));
+    }
+
+    private void document(String type, String id, String text) {
+        if (!needed(type)) {
+            return;
+        }
+        if (type.equals(PREFAB_INSTANCE)) {
+            overrides(text);
+        } else if (type.equals(GAME_OBJECT_TYPE)) {
+            String name = first(NAME, text);
+            if (name != null) {
+                names.put(id, unquoted(name.strip()));
+            }
+        } else if (TRANSFORMS.contains(type)) {
+            String father = first(FATHER, text);
+            fathers.put(id, father == null || father.equals("0") ? null : father);
+            transforms.put(first(GAME_OBJECT, text), id);
+        } else if (type.equals(MESH_FILTER)) {
+            filterMeshes.put(first(GAME_OBJECT, text), first(MESH, text));
+        } else {
+            Matcher list = MATERIALS.matcher(text);
+            if (list.find()) {
+                Map<Integer, String> slots = new TreeMap<>();
+                Matcher material = MATERIAL.matcher(list.group(1));
+                for (int slot = 0; material.find(); slot++) {
+                    put(slots, slot, material.group(1));
+                }
+                renderers.add(new Renderer(first(GAME_OBJECT, text), first(MESH, text), slots));
+            }
+        }
+    }
+
+    /** The overrides of an instance of the FBX (a prefab made of another prefab overrides that one: its ids are not the FBX's). */
+    private void overrides(String text) {
+        Map<String, MeshMaterials> meshes = new LinkedHashMap<>();
+        Matcher matcher = OVERRIDE.matcher(text);
+        while (matcher.find()) {
+            if (matcher.group(2).equals(fbx)) {
+                put(meshes.computeIfAbsent(matcher.group(1), id -> new MeshMaterials(id, null, new TreeMap<>())).slots(), Integer.parseInt(matcher.group(3)),
+                        matcher.group(4));
+            }
+        }
+        add(meshes.values());
+    }
+
+    private void addUnpacked() {
+        // several avatars can stand in one scene, each under a root of its own
+        Map<String, Map<String, MeshMaterials>> byRoot = new LinkedHashMap<>();
+        for (Renderer renderer : renderers) {
+            String mesh = renderer.meshGuid() != null ? renderer.meshGuid() : filterMeshes.get(renderer.gameObject());
+            String name = names.get(renderer.gameObject());
+            if (name != null && fbx.equals(mesh)) {
+                byRoot.computeIfAbsent(root(renderer.gameObject()), r -> new LinkedHashMap<>()).putIfAbsent(name, new MeshMaterials(null, name, renderer.slots()));
+            }
+        }
+        byRoot.values().forEach(meshes -> add(meshes.values()));
+    }
+
+    private void add(Collection<MeshMaterials> meshes) {
+        List<MeshMaterials> avatar = meshes.stream().filter(mesh -> !mesh.slots().isEmpty()).toList();
+        if (!avatar.isEmpty()) {
+            instances.add(avatar);
+        }
+    }
+
+    private String root(String gameObject) {
+        String transform = transforms.get(gameObject);
+        Set<String> seen = new HashSet<>();
+        // the file is the user's: fathers that form a circle end it
+        while (transform != null && seen.add(transform) && fathers.get(transform) != null) {
+            transform = fathers.get(transform);
+        }
+        return transform;
+    }
+
+    private void put(Map<Integer, String> slots, int slot, String guid) {
+        String path = guid == null ? null : pathOf.apply(guid);
+        if (path != null) {
+            slots.put(slot, path);
+        }
+    }
+
+    private static String first(Pattern pattern, String text) {
+        Matcher matcher = pattern.matcher(text);
+        return matcher.find() ? matcher.group(1) : null;
+    }
+
+    private static String unquoted(String name) {
+        boolean quoted = name.length() > 1 && (name.startsWith("'") && name.endsWith("'") || name.startsWith("\"") && name.endsWith("\""));
+        return quoted ? name.substring(1, name.length() - 1).replace("''", "'") : name;
+    }
+}
