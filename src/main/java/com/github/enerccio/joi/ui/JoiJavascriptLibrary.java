@@ -59,7 +59,7 @@ public final class JoiJavascriptLibrary {
 
     /**
      * Files dropped on the field go to the upload, and pasted ones: with words in the clipboard only the images (a copied part of a table comes as
-     * words, too).
+     * words, too), unless the words are just the names or paths of the files, which a file manager adds.
      */
     public static void takeFiles(Component field, Component upload) {
         field.getElement().executeJs("""
@@ -73,7 +73,9 @@ public final class JoiJavascriptLibrary {
                 this.addEventListener('paste', e => {
                     const data = e.clipboardData;
                     const files = Array.from((data && data.files) || []);
-                    const words = data && Array.from(data.types || []).includes('text/plain');
+                    const lines = ((data && data.getData('text/plain')) || '').split(/[\\r\\n]+/).map(l => l.trim()).filter(l => l);
+                    const last = line => { const name = line.split('/').pop().split('\\\\').pop(); try { return decodeURIComponent(name); } catch (x) { return name; } };
+                    const words = lines.some(line => !files.some(f => f.name === line || f.name === last(line)));
                     take(words ? files.filter(f => f.type && f.type.startsWith('image/')) : files, e);
                 }, true);
                 this.addEventListener('dragover', e => { if (e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('Files')) { e.preventDefault(); } });
