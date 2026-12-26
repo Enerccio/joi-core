@@ -1,0 +1,82 @@
+# joi-core
+
+The core of [Joi](https://github.com/Enerccio/Joi), a Java library for applications with a character a user talks to: a self-hosted assistant like Joi, or a
+roleplay chat. It is built on [LLM Vaadin Commons](https://github.com/Enerccio/llm-vaadin-commons), the platform (Vaadin Flow, Spring XML, Hibernate, SQLite, Flyway).
+
+- **The character** (`Joi`): her personality, moods and stance, profiles, the user's settings for her.
+- **The conversation:** the messages, the chat turn (streaming, tool rounds, images), prompt templates, memories, summaries, privacy mode.
+- **Her body:** 3D models converted to VRM with Blender, outfits, spring bones, animations, `.joim` and `.joia` files, the viewer.
+- **Her voice:** servers of text to speech and voice actors.
+- **The UI and the API:** the Vaadin pages of all of this with their scripts and styles, and the HTTP API of the chat and of the body's files.
+
+It has no nodes, tasks, alerts, web search or events told to her: those are Joi's, plugged into the core's extension points.
+
+## Using it
+
+```xml
+<dependency>
+  <groupId>io.github.enerccio</groupId>
+  <artifactId>joi-core</artifactId>
+  <version>0.1.0</version>
+</dependency>
+```
+
+It is not published to a Maven repository: add this repository as a git submodule of the application and make it a module of the application's reactor, as Joi
+does. The version is the core's own and does not follow the application's.
+
+An application on the core is a WAR that brings:
+
+- **its shell:** a `WebApplicationInitializer`, a `VaadinServlet`, an `AppShellConfigurator` that names `joi-styles.css` and then its own sheet, and the routes;
+- **its Spring files**, which import `META-INF/spring/joi-core-platform.xml` and `joi-core-services.xml` from the class path and add the database, the localization
+  (with `JoiLocalizationBundleEN`), the configuration and the session beans. The smallest set is
+  `src/test/resources/META-INF/spring/core-application-config.xml`;
+- **its persistence unit and its migrations** (see [The database](#the-database));
+- **a `DefaultsProvider`** with its built-in texts: a subclass of `JoiDefaults`, whose texts speak of a personal assistant;
+- **its name:** `META-INF/build-info/build-info.properties`, read by the platform;
+- **the build:** the AspectJ, Vaadin and WAR plugins, as in Joi's `joi-server/pom.xml`.
+
+What it adds to the core are beans of the core's interfaces (`TurnToolProvider`, `EventSink`, `CharacterStage`, `ConversationHold`, `PromptFieldContributor`, the
+contributors of tabs and settings, `JoiApiRoute`, ...), found by their type. The whole list, and each part in detail, is on the page
+[The core](https://github.com/Enerccio/Joi/blob/master/manual/developer/core.md) of Joi's developer manual.
+
+## The database
+
+The core has entities but no migrations: the tables are the application's, in its own Flyway history, and when an entity of the core changes, every application on
+it adds a migration.
+
+`src/test/resources/core-test-migration/V1__core.sql` is the database of the core's own tests: the tables of the platform and the core, in one file. It is written
+from an application's database, not by hand. Joi's `CoreSchemaTest` compares it with the database Joi's migrations make and writes it again. A new application can
+start its history from it.
+
+## Building
+
+JDK 25 or newer and Maven 3.9. Two libraries are not on Maven Central and have to be in the local Maven repository first:
+
+| Artifact | Where it is |
+|---|---|
+| `llm-vaadin-commons` 1.1.0, with its test-jar, and `llm-vaadin-commons-protocol` | the platform's repository |
+| `joi-protocol` 0.1.0-SNAPSHOT and its parent POM `joi-parent`: the records and schemas of the HTTP API, the `.joim` and `.joia` files | Joi's repository |
+
+A clone of Joi has both, and the core too:
+
+```sh
+git clone --recurse-submodules https://github.com/Enerccio/Joi.git && cd Joi
+mvn -N install
+mvn install -DskipTests -pl llm-vaadin-commons/protocol,llm-vaadin-commons,joi-protocol
+```
+
+Then, in this repository:
+
+```sh
+mvn install -DskipTests            # the JAR and the test-jar into ~/.m2
+mvn test                           # the tests: SQLite, a fake model server, no network
+mvn test -Dtest=ChatTurnTest
+```
+
+`joi-protocol.version` in the POM is the version of `joi-protocol`; give another with `-Djoi-protocol.version=...`.
+
+The conversion of models and animations needs Blender with the VRM add-on (`joi.blender`); the tests do not.
+
+## License
+
+See [LICENSE](LICENSE).
