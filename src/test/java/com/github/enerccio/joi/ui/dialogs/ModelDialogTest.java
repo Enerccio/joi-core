@@ -163,6 +163,33 @@ class ModelDialogTest extends PlatformTestBase {
     }
 
     @Test
+    void aRemovedPartGoesWithItsPartsAndCanBePutBack() throws Exception {
+        java.nio.file.Path dir = Files.createTempDirectory("vrm");
+        File source = com.github.enerccio.joi.domain.bodies.UnityFixtures.glb(dir.resolve("m.vrm").toFile(), """
+                {"nodes": [{"name": "Body", "mesh": 1}, {"name": "Headgear", "mesh": 0}],
+                 "meshes": [{"extras": {"targetNames": ["Hide Halo"]}, "primitives": [{}]}, {"primitives": [{}]}],
+                 "extensions": {"VRMC_vrm": {}}}
+                """);
+        ModelDialog dialog = dialog(new Model());
+        dialog.uploadedForTest(upload("Mira.vrm", Files.readAllBytes(source.toPath())), "Mira.vrm");
+        assertThat(dialog.getToggleRows().getComponentCount()).isEqualTo(3);
+        assertThat(dialog.getRemovedToggles().getComponentCount()).isZero();
+
+        ((com.vaadin.flow.component.button.Button) ((com.vaadin.flow.component.orderedlayout.HorizontalLayout) dialog.getToggleRows().getComponentAt(1))
+                .getComponentAt(4)).click();
+        Model model = modelService.find(dialog.getModel().getId());
+        assertThat(model.getRemovedToggles()).containsExactly("mesh:Headgear");
+        // the halo is part of it: only the body is left, and one button puts both back
+        assertThat(dialog.getToggleRows().getComponentCount()).isEqualTo(1);
+        assertThat(dialog.getRemovedToggles().getComponentCount()).isEqualTo(1);
+
+        ((com.vaadin.flow.component.button.Button) dialog.getRemovedToggles().getComponentAt(0)).click();
+        assertThat(modelService.find(model.getId()).getRemovedToggles()).isEmpty();
+        assertThat(dialog.getToggleRows().getComponentCount()).isEqualTo(3);
+        assertThat(dialog.getRemovedToggles().getComponentCount()).isZero();
+    }
+
+    @Test
     void aFileThatIsNoModelIsRefusedAndRemoved() throws Exception {
         ModelDialog dialog = dialog(new Model());
         File file = upload("notes.txt", "hello".getBytes());

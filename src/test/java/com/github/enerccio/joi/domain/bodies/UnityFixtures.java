@@ -105,7 +105,8 @@ public final class UnityFixtures {
                 + "    m_Colors:\n    - _Color: {r: 1, g: 0.5, b: 0.25, a: 1}\n    - _Other: {r: 0, g: 0, b: 0, a: 0}\n";
     }
 
-    /** A prefab with an instance of the FBX whose mesh, by the id of its renderer, wears a material in each slot; its third shape key is at 42.5. */
+    /** A prefab with an instance of the FBX whose mesh, by the id of its renderer, wears a material in each slot; its third shape key is at 42.5.
+     * The object 8 of the FBX is switched off, 9 on, and the component 11 was taken away. */
     public static String prefab(String fbxGuid, String rendererId, String... matGuids) {
         StringBuilder text = new StringBuilder("%YAML 1.1\n%TAG !u! tag:unity3d.com,2011:\n--- !u!1001 &100\nPrefabInstance:\n  m_Modification:\n    m_Modifications:\n");
         for (int i = 0; i < matGuids.length; i++) {
@@ -115,18 +116,20 @@ public final class UnityFixtures {
         }
         text.append("    - target: {fileID: ").append(rendererId).append(", guid: ").append(fbxGuid).append(",\n        type: 3}\n")
                 .append("      propertyPath: 'm_BlendShapeWeights.Array.data[2]'\n      value: 42.5\n      objectReference: {fileID: 0}\n");
+        text.append("    - target: {fileID: 8, guid: ").append(fbxGuid).append(", type: 3}\n      propertyPath: m_IsActive\n      value: 0\n      objectReference: {fileID: 0}\n")
+                .append("    - target: {fileID: 9, guid: ").append(fbxGuid).append(", type: 3}\n      propertyPath: m_Enabled\n      value: 1\n      objectReference: {fileID: 0}\n");
         return text.append("    - target: {fileID: 7, guid: ").append(fbxGuid).append(", type: 3}\n      propertyPath: m_Name\n      value: Avatar\n      objectReference: {fileID: 0}\n")
-                .toString();
+                .append("    m_RemovedComponents:\n    - {fileID: 11, guid: ").append(fbxGuid).append(", type: 3}\n    m_RemovedGameObjects: []\n").toString();
     }
 
-    /** A scene with an unpacked avatar: under a root, a skinned mesh (Body) and a static one with a mesh filter (Hat). */
+    /** A scene with an unpacked avatar: under a root, a skinned mesh (Body) and a static one with a mesh filter (Hat), switched off. The root is off too. */
     public static String scene(String fbxGuid, String bodyMat, String hatMat) {
         return "%YAML 1.1\n%TAG !u! tag:unity3d.com,2011:\n"
-                + "--- !u!1 &10\nGameObject:\n  m_Name: Avatar\n--- !u!4 &11\nTransform:\n  m_GameObject: {fileID: 10}\n  m_Father: {fileID: 0}\n"
-                + "--- !u!1 &20\nGameObject:\n  m_Name: Body\n--- !u!4 &21\nTransform:\n  m_GameObject: {fileID: 20}\n  m_Father: {fileID: 11}\n"
+                + "--- !u!1 &10\nGameObject:\n  m_Name: Avatar\n  m_IsActive: 0\n--- !u!4 &11\nTransform:\n  m_GameObject: {fileID: 10}\n  m_Father: {fileID: 0}\n"
+                + "--- !u!1 &20\nGameObject:\n  m_Name: Body\n  m_IsActive: 1\n--- !u!4 &21\nTransform:\n  m_GameObject: {fileID: 20}\n  m_Father: {fileID: 11}\n"
                 + "--- !u!137 &22\nSkinnedMeshRenderer:\n  m_GameObject: {fileID: 20}\n  m_Materials:\n  - {fileID: 0}\n  - {fileID: 2100000, guid: " + bodyMat
                 + ", type: 2}\n  m_StaticBatchInfo:\n    firstSubMesh: 0\n  m_Mesh: {fileID: 5, guid: " + fbxGuid + ", type: 3}\n  m_BlendShapeWeights:\n  - 0\n  - 100\n  - 0\n  m_RootBone: {fileID: 1}\n"
-                + "--- !u!1 &30\nGameObject:\n  m_Name: 'Hat: 1'\n--- !u!4 &31\nTransform:\n  m_GameObject: {fileID: 30}\n  m_Father: {fileID: 11}\n"
+                + "--- !u!1 &30\nGameObject:\n  m_Name: 'Hat: 1'\n  m_IsActive: 0\n--- !u!4 &31\nTransform:\n  m_GameObject: {fileID: 30}\n  m_Father: {fileID: 11}\n"
                 + "--- !u!33 &32\nMeshFilter:\n  m_GameObject: {fileID: 30}\n  m_Mesh: {fileID: 6, guid: " + fbxGuid + ", type: 3}\n"
                 + "--- !u!23 &33\nMeshRenderer:\n  m_GameObject: {fileID: 30}\n  m_Materials:\n  - {fileID: 2100000, guid: " + hatMat + ", type: 2}\n";
     }

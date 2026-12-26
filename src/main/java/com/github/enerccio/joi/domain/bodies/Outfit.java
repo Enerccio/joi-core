@@ -77,7 +77,7 @@ public record Outfit(String id, String name, String description, Map<String, Boo
         if (capabilities == null) {
             return false;
         }
-        for (ModelCapabilities.Toggle toggle : capabilities.toggles()) {
+        for (ModelCapabilities.Toggle toggle : model.kept(capabilities).toggles()) {
             boolean wanted = toggles.getOrDefault(toggle.id(), model.shownByDefault(toggle));
             if (state.getOrDefault(toggle.id(), model.shownByDefault(toggle)) != wanted) {
                 return false;

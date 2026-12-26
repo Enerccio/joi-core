@@ -45,6 +45,9 @@ public record ModelCapabilities(String vrm, List<Expression> expressions, List<T
     private static final Gson GSON = new Gson();
 
     /** A shape key that shows or hides a part. The same rule as the converter's, which keeps them. */
+    /** In the extras of a mesh's node: the converter's word that the avatar's author has the mesh switched off. */
+    static final String HIDDEN = "joi_hidden";
+
     public static final Pattern TOGGLE_KEY = Pattern.compile("\\b(hide|remove|off|toggle)\\b", Pattern.CASE_INSENSITIVE);
 
     /** The bones a body needs to be animated: VRM's required humanoid bones. */
@@ -71,7 +74,7 @@ public record ModelCapabilities(String vrm, List<Expression> expressions, List<T
      * @param mesh  the mesh (its node's name)
      * @param key   the shape key, null when the toggle is the mesh itself
      * @param hides whether the key at full weight hides the part (the part is shown at 0); false for a mesh
-     * @param shown whether the part is shown as the model comes (a key's default weight is in the mesh)
+     * @param shown whether the part is shown as the model comes (a key's default weight is in the mesh, a mesh switched off in Unity is marked)
      */
     public record Toggle(String mesh, String key, boolean hides, boolean shown) {
 
@@ -197,6 +200,11 @@ public record ModelCapabilities(String vrm, List<Expression> expressions, List<T
         return "custom";
     }
 
+    /** The same with these toggles. */
+    public ModelCapabilities withToggles(List<Toggle> toggles) {
+        return new ModelCapabilities(vrm, expressions, toggles, bones, missing);
+    }
+
     /** Each node with a mesh, and the toggle keys of its mesh. */
     private static List<Toggle> toggles(JsonObject gltf) {
         List<Toggle> toggles = new ArrayList<>();
@@ -213,7 +221,8 @@ public record ModelCapabilities(String vrm, List<Expression> expressions, List<T
             if (name == null || !seen.add(name)) {
                 continue;
             }
-            toggles.add(new Toggle(name, null, false, true));
+            JsonObject extras = object(node, "extras");
+            toggles.add(new Toggle(name, null, false, extras == null || !extras.has(HIDDEN)));
             List<String> keys = targetNames(mesh);
             JsonArray weights = array(mesh, "weights");
             for (int i = 0; i < keys.size(); i++) {

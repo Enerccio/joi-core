@@ -20,7 +20,7 @@ import java.util.Map;
  * snapshots and the user's images (transient, the importer makes their own), the model's files and resources, and
  * what a request or a conversion is doing now.
  * <pre>
- * { "model": { "name", "notes", "appearance", "partShown", "partHidden", "shownWords", "hiddenWords", "describeToggles", "autoDescribe", "describeTogglesChosen",
+ * { "model": { "name", "notes", "appearance", "partShown", "partHidden", "shownWords", "hiddenWords", "describeToggles", "autoDescribe", "removedToggles", "describeTogglesChosen",
  *              "describedHash", "capabilityNames", "defaultState", "toggleGroups", "toggleParents", "groupSentences",
  *              "springChains", "appliedSpringChains", "capabilities", "proposal" },
  *   "conversion": { "sourceFile", "fbx", "removeMeshes", "dropShapeKeys", "bakeShapeKeys", "maxTextureSize", "report" },
@@ -52,6 +52,7 @@ public final class JoimMetadata {
         data.add("hiddenWords", map(model.getHiddenWords()));
         data.add("describeToggles", list(model.getDescribeToggles()));
         data.add("autoDescribe", list(model.getAutoDescribe()));
+        data.add("removedToggles", list(model.getRemovedToggles()));
         if (model.getDescribeTogglesChosen() != null) {
             data.addProperty("describeTogglesChosen", model.getDescribeTogglesChosen());
         }
@@ -112,6 +113,7 @@ public final class JoimMetadata {
         model.setHiddenWords(map(data, "hiddenWords"));
         model.setDescribeToggles(list(data, "describeToggles"));
         model.setAutoDescribe(list(data, "autoDescribe"));
+        model.setRemovedToggles(list(data, "removedToggles"));
         JsonElement chosen = data.get("describeTogglesChosen");
         model.setDescribeTogglesChosen(chosen == null || chosen.isJsonNull() ? null : chosen.getAsBoolean());
         model.setDescribedHash(text(data, "describedHash"));

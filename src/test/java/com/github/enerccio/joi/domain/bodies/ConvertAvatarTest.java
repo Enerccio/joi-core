@@ -89,6 +89,10 @@ class ConvertAvatarTest {
 
     /** The hash of "Type:SkinnedMeshRenderer->//RootNode/root/Garter/SkinnedMeshRenderer0". */
     private static final String GARTER_ID = "8478321190007080349";
+    /** The hash of "Type:GameObject->//RootNode/root/Garter0". */
+    private static final String GARTER_OBJECT_ID = "-337201220182350765";
+    /** The hash of "Type:Mesh->Body0". */
+    private static final String BODY_MESH_ID = "2959467708922500008";
 
     @TempDir
     Path dir;
@@ -128,7 +132,9 @@ class ConvertAvatarTest {
                 "a/Metal.mat", Map.of("name", "Metal", "floats", Map.of(), "colors", Map.of("_Color", List.of(0, 0, 1, 0.5))));
         // the id Unity gives the renderer of "Garter" under the root of the FBX
         JsonObject json = convert(Map.of("materialsJson", Files.writeString(dir.resolve("materials.json"), new Gson().toJson(materials)).toString(), "meshMaterials",
-                List.of(Map.of("id", GARTER_ID, "slots", Map.of("0", "a/Lace.mat", "1", "a/Metal.mat")))), "their materials from the avatar in Unity: 1");
+                List.of(Map.of("id", GARTER_ID, "slots", Map.of("0", "a/Lace.mat", "1", "a/Metal.mat"))), "hiddenInUnity",
+                List.of(GARTER_OBJECT_ID)), "their materials from the avatar in Unity: 1");
+        assertThat(hidden(json)).containsExactly("Garter");
         Map<String, JsonObject> worn = new HashMap<>();
         for (JsonElement mesh : json.getAsJsonArray("meshes")) {
             for (JsonElement primitive : mesh.getAsJsonObject().getAsJsonArray("primitives")) {
@@ -148,6 +154,12 @@ class ConvertAvatarTest {
         assertThat(worn.get("Metal").has("alphaMode")).isFalse();
     }
 
+    /** The names of the nodes marked as switched off in Unity. */
+    private static List<String> hidden(JsonObject json) {
+        return json.getAsJsonArray("nodes").asList().stream().map(JsonElement::getAsJsonObject)
+                .filter(node -> node.has("extras") && node.getAsJsonObject("extras").has("joi_hidden")).map(node -> node.get("name").getAsString()).toList();
+    }
+
     /** How high the body reaches. */
     private static double height(JsonObject json) {
         for (JsonElement mesh : json.getAsJsonArray("meshes")) {
@@ -164,8 +176,9 @@ class ConvertAvatarTest {
     void aRemovedShapeKeyLeavesWhatItDidOnTheAvatar() throws Exception {
         // the FBX's own weight when Unity tells none, then the scene's: "Tall" off, half of "Fit"; a toggle is kept as it stands
         assertThat(height(convert(Map.of(), "kept Body Tall at 1.0"))).isCloseTo(1.6, within(0.001));
-        JsonObject json = convert(Map.of("meshMaterials", List.of(Map.of("name", "Body", "slots", Map.of(), "weights", Map.of("1", 50, "2", 100)))),
+        JsonObject json = convert(Map.of("meshMaterials", List.of(Map.of("name", "Body", "slots", Map.of(), "weights", Map.of("1", 50, "2", 100))), "hiddenInUnity", List.of()),
                 "kept Body Fit at 0.5", "shape keys Body 3 -> 1");
+        assertThat(hidden(json)).isEmpty();
         assertThat(height(json)).isCloseTo(1.15, within(0.001));
         assertThat(json.getAsJsonArray("meshes")).anySatisfy(mesh -> {
             assertThat(mesh.getAsJsonObject().get("name").getAsString()).startsWith("Body");
@@ -188,7 +201,10 @@ class ConvertAvatarTest {
                 Map.of("_MainTex", "color.png", "_AlphaMask", "mask.png")));
         JsonObject json = convert(Map.of("textureDir", dir.toString(), "materialsJson",
                 Files.writeString(dir.resolve("materials.json"), new Gson().toJson(materials)).toString(), "meshMaterials",
-                List.of(Map.of("name", "Garter", "slots", Map.of("0", "a/Face.mat")))), "material Face <- Face (avatar)");
+                List.of(Map.of("name", "Garter", "slots", Map.of("0", "a/Face.mat")),
+                        // known by its mesh: it is renamed in Unity
+                        Map.of("name", "Torso", "mesh", BODY_MESH_ID, "hidden", true, "slots", Map.of())), "meshesComplete", true), "material Face <- Face (avatar)");
+        assertThat(hidden(json)).containsExactly("Body");
         JsonObject face = null;
         for (JsonElement material : json.getAsJsonArray("materials")) {
             if (material.getAsJsonObject().get("name").getAsString().equals("Face")) {

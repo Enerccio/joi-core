@@ -189,6 +189,8 @@ public class ModelConversionServiceImpl implements ModelConversionService, Dispo
             ConversionSource.MeshMaterials worn = source.meshMaterials(fbxPath);
             if (worn != null) {
                 settings.put("meshMaterials", worn.meshes());
+                settings.put("hiddenInUnity", worn.hidden());
+                settings.put("meshesComplete", worn.complete());
                 emit(id, tail, "Took the materials of " + worn.meshes().size() + " meshes from " + worn.file() + ".");
             }
             Files.writeString(config, gson.toJson(settings), StandardCharsets.UTF_8);

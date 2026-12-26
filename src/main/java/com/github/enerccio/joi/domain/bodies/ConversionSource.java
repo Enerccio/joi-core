@@ -168,15 +168,21 @@ public final class ConversionSource {
         return map;
     }
 
-    /** What the meshes of the FBX wear and how their shape keys stand, and the prefab or scene it was read from. */
-    public record MeshMaterials(String file, List<Map<String, Object>> meshes) {
+    /**
+     * What the meshes of the FBX wear and how their shape keys stand, and the prefab or scene it was read from.
+     *
+     * @param hidden   the ids of the objects and renderers of the FBX that are switched off
+     * @param complete whether a mesh of the FBX that is not among the meshes is not on the avatar
+     */
+    public record MeshMaterials(String file, List<Map<String, Object>> meshes, Set<String> hidden, boolean complete) {
     }
 
     /**
      * Which Unity materials the meshes of the FBX wear on the avatar its author made of it: read from the package's prefabs, else from its
      * scenes. With several, the one that tells the most slots counts, the first by its path among equals.
      *
-     * @return for the converter {@code [{id, name, slots: {slot: path of the .mat}, weights: {number of the shape key: 0 to 100}}]}, a mesh by the id of its renderer or by its name;
+     * @return for the converter {@code [{id, name, slots: {slot: path of the .mat}, weights: {number of the shape key: 0 to 100}, mesh, hidden}]}, a mesh by the id of its renderer or by its name
+     * and the id of its mesh;
      * null when no prefab or scene has the FBX
      */
     public MeshMaterials meshMaterials(String fbx) throws IOException {
@@ -186,11 +192,11 @@ public final class ConversionSource {
         }
         for (String extension : List.of(".prefab", ".unity")) {
             String best = null;
-            List<UnityRenderers.MeshMaterials> avatar = List.of();
+            UnityRenderers.Avatar avatar = null;
             try (Stream<Path> files = Files.walk(root)) {
                 for (Path file : files.filter(p -> Files.isRegularFile(p) && p.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(extension)).sorted().toList()) {
-                    for (List<UnityRenderers.MeshMaterials> candidate : UnityRenderers.read(file, guid, this::materialPath)) {
-                        if (UnityRenderers.slots(candidate) > UnityRenderers.slots(avatar)) {
+                    for (UnityRenderers.Avatar candidate : UnityRenderers.read(file, guid, this::materialPath)) {
+                        if (candidate.slots() > (avatar == null ? 0 : avatar.slots())) {
                             best = root.relativize(file).toString().replace(File.separatorChar, '/');
                             avatar = candidate;
                         }
@@ -199,13 +205,15 @@ public final class ConversionSource {
             }
             if (best != null) {
                 List<Map<String, Object>> meshes = new ArrayList<>();
-                for (UnityRenderers.MeshMaterials mesh : avatar) {
+                for (UnityRenderers.MeshMaterials mesh : avatar.meshes()) {
                     Map<String, Object> entry = new LinkedHashMap<>();
                     if (mesh.id() != null) {
                         entry.put("id", mesh.id());
                     }
                     if (mesh.name() != null) {
                         entry.put("name", mesh.name());
+                        entry.put("mesh", mesh.mesh());
+                        entry.put("hidden", mesh.hidden());
                     }
                     entry.put("slots", mesh.slots());
                     if (mesh.name() != null || !mesh.weights().isEmpty()) {
@@ -213,7 +221,7 @@ public final class ConversionSource {
                     }
                     meshes.add(entry);
                 }
-                return new MeshMaterials(best, meshes);
+                return new MeshMaterials(best, meshes, avatar.hidden(), avatar.unpacked());
             }
         }
         return null;

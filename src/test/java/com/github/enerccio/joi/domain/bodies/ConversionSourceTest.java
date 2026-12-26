@@ -140,8 +140,8 @@ class ConversionSourceTest {
                 text(NRM, "A/Open me.unity", scene(FBX, MAT, PROP)));
         ConversionSource.MeshMaterials worn = source.meshMaterials("A/avatar.fbx");
         assertThat(worn.file()).isEqualTo("A/Open me.unity");
-        assertThat(worn.meshes()).containsExactly(Map.of("name", "Body", "slots", Map.of(1, "A/One.mat"), "weights", Map.of(1, 100.0)),
-                Map.of("name", "Hat: 1", "slots", Map.of(0, "A/Two.mat"), "weights", Map.of()));
+        assertThat(worn.meshes()).containsExactly(Map.of("name", "Body", "mesh", "5", "hidden", false, "slots", Map.of(1, "A/One.mat"), "weights", Map.of(1, 100.0)),
+                Map.of("name", "Hat: 1", "mesh", "6", "hidden", true, "slots", Map.of(0, "A/Two.mat"), "weights", Map.of()));
     }
 
     @Test

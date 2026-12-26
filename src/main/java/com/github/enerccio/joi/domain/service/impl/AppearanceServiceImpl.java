@@ -216,7 +216,7 @@ public class AppearanceServiceImpl implements AppearanceService, DisposableBean 
                 throw new IllegalStateException("You have no model that takes images");
             }
             ModelCapabilities capabilities = ModelCapabilities.fromJson(model.getCapabilities());
-            List<ModelCapabilities.Toggle> toggles = capabilities == null ? List.of() : capabilities.toggles();
+            List<ModelCapabilities.Toggle> toggles = capabilities == null ? List.of() : model.kept(capabilities).toggles();
             List<DescribedPart> described = DescribedPart.of(model, capabilities);
             int total = 1 + described.size();
             progress(id, 0, total);
@@ -346,7 +346,7 @@ public class AppearanceServiceImpl implements AppearanceService, DisposableBean 
         ModelCapabilities capabilities = ModelCapabilities.fromJson(model.getCapabilities());
         List<String> shown = new ArrayList<>();
         if (capabilities != null) {
-            for (ModelCapabilities.Toggle toggle : capabilities.toggles()) {
+            for (ModelCapabilities.Toggle toggle : model.kept(capabilities).toggles()) {
                 if (outfit.toggles().getOrDefault(toggle.id(), model.shownByDefault(toggle)) && toggle.key() == null) {
                     shown.add(name(model, toggle));
                 }

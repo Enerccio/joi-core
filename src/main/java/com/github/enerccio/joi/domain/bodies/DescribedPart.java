@@ -48,11 +48,12 @@ public record DescribedPart(String id, String name, String source, List<ModelCap
         return SHOT + id + ":" + stateId;
     }
 
-    /** The parts of the model described apart: its groups, then the described toggles in no group. */
-    public static List<DescribedPart> of(Model model, ModelCapabilities capabilities) {
-        if (capabilities == null) {
+    /** The parts of the model described apart: its groups, then the described toggles in no group; without what the user removed. */
+    public static List<DescribedPart> of(Model model, ModelCapabilities all) {
+        if (all == null) {
             return List.of();
         }
+        ModelCapabilities capabilities = model.kept(all);
         Map<String, ModelCapabilities.Toggle> toggles = new LinkedHashMap<>();
         for (ModelCapabilities.Toggle toggle : capabilities.toggles()) {
             toggles.put(toggle.id(), toggle);

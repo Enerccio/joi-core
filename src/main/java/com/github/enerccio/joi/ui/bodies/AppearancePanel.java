@@ -460,7 +460,7 @@ public class AppearancePanel {
             return;
         }
         proposedDescription.setValue(StringUtils.defaultString(proposal.description()));
-        for (ModelCapabilities.Toggle toggle : capabilities == null ? List.<ModelCapabilities.Toggle>of() : capabilities.toggles()) {
+        for (ModelCapabilities.Toggle toggle : capabilities == null ? List.<ModelCapabilities.Toggle>of() : model.kept(capabilities).toggles()) {
             String proposed = proposal.toggles().get(toggle.id());
             String current = name(toggle);
             if (proposed != null && !proposed.equals(current)) {
@@ -521,14 +521,14 @@ public class AppearancePanel {
     /**
      * The toggles of the model for the viewer in a state.
      *
-     * @param shown the toggle's id → whether it is shown; a toggle not in it is as by default
+     * @param shown the toggle's id → whether it is shown; a toggle not in it is as by default, a removed one is never shown
      */
     public static List<ModelViewer.Toggle> toggles(Model model, Map<String, Boolean> shown) {
         ModelCapabilities capabilities = ModelCapabilities.fromJson(model.getCapabilities());
         ToggleTree tree = ToggleTree.of(model, capabilities);
         return capabilities == null ? List.of() : capabilities.toggles().stream()
                 .map(toggle -> new ModelViewer.Toggle(toggle.mesh(), toggle.key(), toggle.hides(),
-                        shown.getOrDefault(toggle.id(), model.shownByDefault(toggle)), tree.parent(toggle.id()))).toList();
+                        !model.getRemovedToggles().contains(toggle.id()) && shown.getOrDefault(toggle.id(), model.shownByDefault(toggle)), tree.parent(toggle.id()))).toList();
     }
 
     private void takeSnapshots() {

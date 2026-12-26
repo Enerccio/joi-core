@@ -3,6 +3,7 @@ package com.github.enerccio.joi.domain.model.impl;
 import com.github.enerccio.joi.domain.collections.ConversionStatus;
 import com.github.enerccio.joi.domain.bodies.ModelCapabilities;
 import com.github.enerccio.joi.domain.bodies.ToggleGroup;
+import com.github.enerccio.joi.domain.bodies.ToggleTree;
 import com.github.enerccio.joi.domain.collections.ModelFormat;
 import com.github.enerccio.joi.domain.collections.ProposalStatus;
 import com.github.enerccio.llm.commons.domain.model.ExtendableEntity;
@@ -248,6 +249,14 @@ public class Model extends ExtendableEntity {
     @ExtendedAttribute(inject = true, injectPrefix = "autoDescribe")
     @Transient
     private List<String> autoDescribe = new ArrayList<>();
+
+    /**
+     * The toggles the user removed from the model: never shown, whatever a group, an outfit or a body says, and in no list of parts, so she
+     * does not know of them. What is part of a removed one goes with it. The VRM still has them, so they can be put back.
+     */
+    @ExtendedAttribute(inject = true, injectPrefix = "removedToggles")
+    @Transient
+    private List<String> removedToggles = new ArrayList<>();
 
     /** The hash of the VRM the description was made from, null when it was not proposed from snapshots. */
     @ExtendedAttribute
@@ -667,6 +676,14 @@ public class Model extends ExtendableEntity {
         this.autoDescribe = autoDescribe;
     }
 
+    public List<String> getRemovedToggles() {
+        return removedToggles;
+    }
+
+    public void setRemovedToggles(List<String> removedToggles) {
+        this.removedToggles = removedToggles;
+    }
+
     public Boolean getDescribeTogglesChosen() {
         return describeTogglesChosen;
     }
@@ -826,6 +843,16 @@ public class Model extends ExtendableEntity {
         return ToggleGroup.listFromJson(toggleGroups);
     }
 
+    /** What the model can do without the toggles the user removed ({@link #removedToggles}) and what is part of them; null for null. */
+    public ModelCapabilities kept(ModelCapabilities capabilities) {
+        if (capabilities == null || removedToggles.isEmpty()) {
+            return capabilities;
+        }
+        ToggleTree tree = ToggleTree.of(this, capabilities);
+        return capabilities.withToggles(capabilities.toggles().stream().filter(toggle -> !removedToggles.contains(toggle.id())
+                && tree.ancestors(toggle.id()).stream().noneMatch(removedToggles::contains)).toList());
+    }
+
     /** The toggle's id → whether it is shown by default, as the user chose. */
     public Map<String, Boolean> defaultStateMap() {
         if (defaultState == null || defaultState.isBlank()) {
@@ -845,10 +872,13 @@ public class Model extends ExtendableEntity {
     }
 
     /**
-     * Whether the toggle is shown by default: as the default state of its group says, else as the user chose on the
+     * Whether the toggle is shown by default: never when it is removed, as the default state of its group says, else as the user chose on the
      * toggle, else as the model comes.
      */
     public boolean shownByDefault(ModelCapabilities.Toggle toggle) {
+        if (removedToggles.contains(toggle.id())) {
+            return false;
+        }
         Boolean byGroup = groupDefault(toggleGroups(), toggle.id());
         return byGroup != null ? byGroup : defaultStateMap().getOrDefault(toggle.id(), toggle.shown());
     }
@@ -860,7 +890,8 @@ public class Model extends ExtendableEntity {
         Map<String, Boolean> state = new LinkedHashMap<>();
         for (ModelCapabilities.Toggle toggle : capabilities == null ? List.<ModelCapabilities.Toggle>of() : capabilities.toggles()) {
             Boolean byGroup = groupDefault(groups, toggle.id());
-            state.put(toggle.id(), byGroup != null ? byGroup : chosen.getOrDefault(toggle.id(), toggle.shown()));
+            state.put(toggle.id(), !removedToggles.contains(toggle.id())
+                    && (byGroup != null ? byGroup : chosen.getOrDefault(toggle.id(), toggle.shown())));
         }
         return state;
     }
@@ -890,11 +921,12 @@ public class Model extends ExtendableEntity {
         if (capabilities == null) {
             return List.of();
         }
-        List<String> ids = capabilities.toggles().stream().map(ModelCapabilities.Toggle::id).toList();
+        List<ModelCapabilities.Toggle> toggles = kept(capabilities).toggles();
+        List<String> ids = toggles.stream().map(ModelCapabilities.Toggle::id).toList();
         if (Boolean.TRUE.equals(describeTogglesChosen)) {
             return ids.stream().filter(describeToggles::contains).toList();
         }
-        return capabilities.toggles().stream().filter(toggle -> toggle.key() != null).map(ModelCapabilities.Toggle::id).toList();
+        return toggles.stream().filter(toggle -> toggle.key() != null).map(ModelCapabilities.Toggle::id).toList();
     }
 
     /** The described toggles that are layers of her look: marked, described apart, and not in a group. */

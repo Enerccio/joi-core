@@ -114,6 +114,8 @@ public class ModelDialog extends Dialog {
     private Span capabilitiesInfo;
     private Div expressionButtons;
     private VerticalLayout toggleRows;
+    private VerticalLayout removedSection;
+    private Div removedToggles;
     private String triedExpression;
     private Span conversionHint;
     private Select<String> fbxSelect;
@@ -321,8 +323,13 @@ public class ModelDialog extends Dialog {
         toggleRows = new VerticalLayout();
         toggleRows.setPadding(false);
         toggleRows.setSpacing(false);
+        removedToggles = new Div();
+        removedToggles.addClassName(JoiCssStyles.EXPRESSION_BUTTONS);
+        removedSection = new VerticalLayout(new Span(loc.getValue(J_L.LABEL_REMOVED_TOGGLES)), removedToggles);
+        removedSection.setPadding(false);
+        removedSection.setSpacing(false);
         groupsPanel = new com.github.enerccio.joi.ui.bodies.ToggleGroupsPanel(() -> model, this::groupsChanged, this::tryState);
-        capabilities = new VerticalLayout(title, capabilitiesInfo, expressionsTitle, expressionButtons, togglesTitle, toggleRows,
+        capabilities = new VerticalLayout(title, capabilitiesInfo, expressionsTitle, expressionButtons, togglesTitle, toggleRows, removedSection,
                 groupsPanel.create());
         capabilities.setPadding(false);
     }
@@ -343,6 +350,7 @@ public class ModelDialog extends Dialog {
             capabilitiesInfo.setText(loc.getValue(J_L.MSG_NO_CAPABILITIES));
             expressionButtons.setVisible(false);
             toggleRows.setVisible(false);
+            removedSection.setVisible(false);
             return;
         }
         expressionButtons.setVisible(true);
@@ -366,7 +374,8 @@ public class ModelDialog extends Dialog {
         ToggleTree tree = ToggleTree.of(model, read);
         java.util.Map<String, String> names = new java.util.HashMap<>();
         read.toggles().forEach(toggle -> names.put(toggle.id(), model.toggleName(toggle)));
-        for (ModelCapabilities.Toggle toggle : read.toggles()) {
+        List<ModelCapabilities.Toggle> kept = model.kept(read).toggles();
+        for (ModelCapabilities.Toggle toggle : kept) {
             // shown by default: the preview, the snapshots and a new body are so
             com.vaadin.flow.component.checkbox.Checkbox shown = new com.vaadin.flow.component.checkbox.Checkbox(model.shownByDefault(toggle));
             shown.setTooltipText(loc.getValue(J_L.MSG_SHOWN_BY_DEFAULT_HINT));
@@ -411,7 +420,7 @@ public class ModelDialog extends Dialog {
             partOf.setLabel(loc.getValue(J_L.LABEL_TOGGLE_PART_OF));
             partOf.setTooltipText(loc.getValue(J_L.MSG_TOGGLE_PART_OF_HINT));
             List<String> candidates = new java.util.ArrayList<>(List.of(""));
-            read.toggles().stream().map(ModelCapabilities.Toggle::id)
+            kept.stream().map(ModelCapabilities.Toggle::id)
                     .filter(id -> !id.equals(toggle.id()) && !tree.isAbove(toggle.id(), id)).forEach(candidates::add);
             partOf.setItems(candidates);
             partOf.setItemLabelGenerator(id -> id.isEmpty() ? loc.getValue(J_L.LABEL_TOGGLE_PART_OF_NONE)
@@ -422,7 +431,10 @@ public class ModelDialog extends Dialog {
                     setParent(toggle, e.getValue());
                 }
             });
-            HorizontalLayout row = new HorizontalLayout(shown, name, describe, auto, partOf);
+            Button remove = new Button(loc.getValue(J_L.LABEL_REMOVE_TOGGLE), e -> setRemoved(toggle.id(), true));
+            remove.addThemeVariants(com.vaadin.flow.component.button.ButtonVariant.LUMO_SMALL, com.vaadin.flow.component.button.ButtonVariant.LUMO_TERTIARY);
+            remove.setTooltipText(loc.getValue(J_L.MSG_REMOVE_TOGGLE_HINT));
+            HorizontalLayout row = new HorizontalLayout(shown, name, describe, auto, remove, partOf);
             row.addClassName(JoiCssStyles.TOGGLE_ROW);
             if (tree.depth(toggle.id()) > 0) {
                 row.addClassName(JoiCssStyles.TOGGLE_DEPTH + Math.min(3, tree.depth(toggle.id())));
@@ -432,8 +444,39 @@ public class ModelDialog extends Dialog {
             row.setFlexGrow(1, name);
             toggleRows.add(row);
         }
+        // the ones removed, each to be put back; what is part of one comes back with it
+        removedToggles.removeAll();
+        for (ModelCapabilities.Toggle toggle : read.toggles()) {
+            if (model.getRemovedToggles().contains(toggle.id())) {
+                Button putBack = new Button(names.get(toggle.id()), Solid.UNDO.create(),
+                        e -> setRemoved(toggle.id(), false));
+                putBack.addThemeVariants(com.vaadin.flow.component.button.ButtonVariant.LUMO_SMALL);
+                putBack.setTooltipText(String.format(loc.getValue(J_L.MSG_PUT_BACK_TOGGLE_HINT),
+                        toggle.key() == null ? toggle.mesh() : toggle.mesh() + " / " + toggle.key()));
+                removedToggles.add(putBack);
+            }
+        }
+        removedSection.setVisible(removedToggles.getComponentCount() > 0);
         groupsPanel.show();
         refreshDescribed();
+    }
+
+    /** Removes a toggle from the model, or puts it back: stored, and everything that lists or shows the parts shown anew. */
+    private void setRemoved(String id, boolean removed) {
+        List<String> ids = new java.util.ArrayList<>(model.getRemovedToggles());
+        ids.remove(id);
+        if (removed) {
+            ids.add(id);
+        }
+        model.setRemovedToggles(ids);
+        store();
+        try {
+            showCapabilities();
+        } catch (Exception e) {
+            UIUtils.internalServerError(loc, e);
+        }
+        viewer.setToggles(AppearancePanel.defaultToggles(model));
+        appearancePanel.show();
     }
 
     /** Shows or hides a toggle's part on the preview. */
@@ -495,8 +538,9 @@ public class ModelDialog extends Dialog {
         if (read == null) {
             return;
         }
-        for (int i = 0; i < toggleRows.getComponentCount() && i < read.toggles().size(); i++) {
-            ModelCapabilities.Toggle toggle = read.toggles().get(i);
+        List<ModelCapabilities.Toggle> kept = model.kept(read).toggles();
+        for (int i = 0; i < toggleRows.getComponentCount() && i < kept.size(); i++) {
+            ModelCapabilities.Toggle toggle = kept.get(i);
             HorizontalLayout row = (HorizontalLayout) toggleRows.getComponentAt(i);
             com.vaadin.flow.component.checkbox.Checkbox describe = (com.vaadin.flow.component.checkbox.Checkbox) row.getComponentAt(2);
             com.vaadin.flow.component.checkbox.Checkbox shown = (com.vaadin.flow.component.checkbox.Checkbox) row.getComponentAt(0);
@@ -624,6 +668,7 @@ public class ModelDialog extends Dialog {
                 stored.setDescribeToggles(model.getDescribeToggles());
                 stored.setDescribeTogglesChosen(model.getDescribeTogglesChosen());
                 stored.setAutoDescribe(model.getAutoDescribe());
+                stored.setRemovedToggles(model.getRemovedToggles());
                 stored.setDefaultState(model.getDefaultState());
                 stored.setToggleGroups(model.getToggleGroups());
                 stored.setToggleParents(model.getToggleParents());
@@ -1061,6 +1106,10 @@ public class ModelDialog extends Dialog {
     }
 
     /** The toggles, for tests. */
+    Div getRemovedToggles() {
+        return removedToggles;
+    }
+
     VerticalLayout getToggleRows() {
         return toggleRows;
     }

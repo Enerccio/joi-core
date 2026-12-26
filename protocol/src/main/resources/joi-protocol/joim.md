@@ -47,6 +47,7 @@ caches by, so a new description doesn't send the VRM again.
     "hiddenWords": {"key:Headgear/Hide Halo": "taken off"},
     "describeToggles": ["key:Headgear/Hide Halo"],
     "autoDescribe": ["mesh:Bodysuit"],
+    "removedToggles": ["mesh:Tail"],
     "describeTogglesChosen": true,
     "describedHash": "<SHA-256 of the VRM the description was made from>",
     "capabilityNames": {"mesh:Scarf": "scarf"},
@@ -77,6 +78,7 @@ caches by, so a new description doesn't send the VRM again.
 }
 ```
 
+`removedToggles` lists the toggles the user removed from the model: they (and what is part of them) are never shown and in no list; the VRM still has them.
 `autoDescribe` lists the described toggles that are layers of her look (clothes, accessories): her description is of the
 model with them off, and each one on adds its sentence.
 

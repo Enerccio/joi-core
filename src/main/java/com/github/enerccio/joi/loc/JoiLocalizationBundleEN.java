@@ -266,6 +266,10 @@ public class JoiLocalizationBundleEN extends TextBundleBase<J_L> {
         setValue(J_L.MSG_PART_WORDS_HINT, "The words she is told for the states of the part, instead of \"shown\" and \"hidden\": \"worn\" and \"taken off\". \"Hidden\" can read as out of sight, not as not worn.");
         setValue(J_L.LABEL_DESCRIBE_TOGGLE, "Describe");
         setValue(J_L.LABEL_AUTO_DESCRIBE_TOGGLE, "Auto description");
+        setValue(J_L.LABEL_REMOVE_TOGGLE, "Remove");
+        setValue(J_L.LABEL_REMOVED_TOGGLES, "Removed parts (click one to put it back)");
+        setValue(J_L.MSG_REMOVE_TOGGLE_HINT, "She does not have this part: it is never shown, is in no list, and she does not know of it. What is part of it goes with it. You can put it back.");
+        setValue(J_L.MSG_PUT_BACK_TOGGLE_HINT, "Put %s back");
         setValue(J_L.MSG_TOGGLE_NAME_HINT, "What she calls it");
         setValue(J_L.LABEL_TOGGLE_PART_OF, "Part of");
         setValue(J_L.LABEL_TOGGLE_PART_OF_NONE, "nothing");

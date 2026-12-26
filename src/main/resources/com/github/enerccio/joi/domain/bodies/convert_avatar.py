@@ -16,7 +16,10 @@ The config (JSON) names the files and what to change; everything but the files h
     materialMap    {FBX material: key of a Unity material} (else matched by name)
     meshMaterials  [{id or name, slots: {slot: key of a Unity material}, weights: {number of a shape key: 0 to 100}}]: what the meshes
                    wear on the avatar in Unity, before materialMap, and how their shape keys stand; id is the one Unity gave the mesh's
-                   renderer. The weights with a name are all that are not 0, with an id those that differ from the FBX's
+                   renderer, mesh the one it gave the mesh. The weights with a name are all that are not 0, with an id those that differ
+                   from the FBX's; hidden, with a name: switched off there
+    hiddenInUnity  the ids of the objects and renderers that are switched off, for the meshes with an id
+    meshesComplete whether a mesh that meshMaterials does not have was deleted from the avatar in Unity (false)
     maxTextureSize textures are scaled down to it (2048)
     removeMeshes   meshes to leave out (the user's choice: props, alternative outfits)
     faceMesh       the mesh with the face keys (else the one with the most viseme and blink keys)
@@ -506,25 +509,36 @@ def xxhash64(data):
     return value ^ (value >> 32)
 
 
-def unity_renderer_ids(obj):
+def unity_id(text):
+    """The id Unity gives a part of an FBX (fileIdsGeneration 2 of the model importer): a hash of its kind and its path or name."""
+    value = xxhash64(text.encode("utf-8"))
+    return str(value - (1 << 64) if value >> 63 else value)
+
+
+def plain_name(obj):
+    """The name without the mark Blender puts on one it has twice (".001"), unless that is the name of another mesh."""
+    name = re.sub(r"\.\d{3}$", "", obj.name)
+    other = bpy.data.objects.get(name)
+    return obj.name if other is not None and other.type == "MESH" else name
+
+
+def unity_paths(obj):
     """
-    The ids Unity can have given the renderer of the mesh: a hash of its kind and its path in the FBX (fileIdsGeneration 2 of the model
-    importer). Blender puts a skinned mesh under its armature and marks a name it has twice (".001"), so the path is tried both ways.
+    The paths the mesh can have in the FBX as Unity sees it: Blender puts a skinned mesh under its armature, so it is tried with and
+    without what it is under.
     """
     chain = []
     parent = obj.parent
     while parent is not None:
         chain.insert(0, parent.name)
         parent = parent.parent
-    ids = set()
-    for name in {obj.name, re.sub(r"\.\d{3}$", "", obj.name)}:
-        for start in range(len(chain) + 1):
-            path = "/".join(chain[start:] + [name])
-            for root in ("//RootNode/root/", "//RootNode/"):
-                for kind in ("SkinnedMeshRenderer", "MeshRenderer"):
-                    value = xxhash64(("Type:%s->%s%s/%s0" % (kind, root, path, kind)).encode("utf-8"))
-                    ids.add(str(value - (1 << 64) if value >> 63 else value))
-    return ids
+    return ["%s%s" % (root, "/".join(chain[start:] + [name])) for name in dict.fromkeys((obj.name, plain_name(obj)))
+            for start in range(len(chain) + 1) for root in ("//RootNode/root/", "//RootNode/")]
+
+
+def unity_renderer_ids(obj):
+    """The ids Unity can have given the renderer of the mesh."""
+    return {unity_id("Type:%s->%s/%s0" % (kind, path, kind)) for path in unity_paths(obj) for kind in ("SkinnedMeshRenderer", "MeshRenderer")}
 
 
 def slots_as_in_unity(obj):
@@ -537,12 +551,43 @@ def slots_as_in_unity(obj):
 def unity_mesh(cfg, obj):
     """What the avatar in Unity tells of the mesh, None when nothing."""
     entries = cfg.get("meshMaterials") or []
-    for name in (obj.name, re.sub(r"\.\d{3}$", "", obj.name)):
+    for name in (obj.name, plain_name(obj)):
         for entry in entries:
             if entry.get("name") == name:
                 return entry
+    if any(entry.get("mesh") for entry in entries):
+        # renamed in Unity
+        ids = {unity_id("Type:Mesh->%s0" % name) for name in (obj.name, plain_name(obj))}
+        return next((entry for entry in entries if entry.get("mesh") in ids), None)
     by_id = {e["id"]: e for e in entries if e.get("id")}
     return next((by_id[i] for i in unity_renderer_ids(obj) if i in by_id), None) if by_id else None
+
+
+def mark_hidden(cfg):
+    """
+    Marks the meshes that are switched off on the avatar in Unity, in what the glTF keeps of their nodes: Joi starts the model without
+    them (ModelCapabilities). They stay in the VRM, to be switched on.
+    """
+    switched_off = set(cfg.get("hiddenInUnity") or [])
+    meshes = [o for o in bpy.data.objects if o.type == "MESH"]
+    hidden, known = [], 0
+    for obj in meshes:
+        entry = unity_mesh(cfg, obj)
+        known += entry is not None
+        if switched_off:
+            ids = unity_renderer_ids(obj) | {unity_id("Type:GameObject->%s0" % path) for path in unity_paths(obj)}
+            off = bool(ids & switched_off)
+        else:
+            off = entry["hidden"] if entry and "hidden" in entry else entry is None and bool(cfg.get("meshesComplete"))
+        if off:
+            hidden.append(obj)
+    # none known: another FBX's avatar; all off: the author switched off something above them
+    if len(hidden) == len(meshes) or (cfg.get("meshesComplete") and not known):
+        return
+    for obj in hidden:
+        obj["joi_hidden"] = True
+    if hidden:
+        log("switched off in Unity:", ", ".join(o.name for o in hidden))
 
 
 def set_shape_keys(cfg):
@@ -875,6 +920,7 @@ def main():
         describe_meshes(remove)
         write_report(cfg)
         remove_meshes(remove)
+        mark_hidden(cfg)
         set_shape_keys(cfg)
         apply_negative_scales()
         log("step shape keys")

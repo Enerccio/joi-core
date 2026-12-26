@@ -100,6 +100,8 @@ public final class BodyState {
                 shown.putAll(state.shown());
             }
         }
+        // an outfit or a switch from before the part was removed
+        shown.replaceAll((id, value) -> value && !model.getRemovedToggles().contains(id));
         return shown;
     }
 

@@ -211,6 +211,35 @@ class BodyOutfitsTest extends PlatformTestBase {
     }
 
     @Test
+    void aRemovedPartIsNeverShownWhateverAnOutfitAGroupOrTheBodySays() throws Exception {
+        Model model = wardrobe();
+        model.setDescribeToggles(List.of("mesh:Hat", "mesh:Skirt"));
+        model.setDescribeTogglesChosen(true);
+        model = modelService.save(model);
+        Body body = bodyOf(model, "Cherie");
+        Outfit sailor = bodyService.addOutfit(body, "Sailor", "A sailor suit.", shown(false, true, true));
+        bodyService.wear(body, sailor.id());
+        model.setToggleGroups(com.github.enerccio.joi.domain.bodies.ToggleGroup.toJson(List.of(new com.github.enerccio.joi.domain.bodies.ToggleGroup("g", "head",
+                List.of("mesh:Hat"), List.of(new com.github.enerccio.joi.domain.bodies.ToggleGroup.State("on", "on", Map.of("mesh:Hat", true))), "on"))));
+        model.setRemovedToggles(List.of("mesh:Hat"));
+        model = modelService.save(model);
+
+        body = bodyService.find(body.getId());
+        assertThat(bodyService.toggles(body)).containsAllEntriesOf(shown(false, true, false));
+        // the outfit still fits without it
+        assertThat(bodyService.currentOutfit(body)).extracting(Outfit::name).isEqualTo("Sailor");
+        var capabilities = com.github.enerccio.joi.domain.bodies.ModelCapabilities.fromJson(model.getCapabilities());
+        assertThat(model.defaultShown(capabilities)).containsEntry("mesh:Hat", false);
+        assertThat(com.github.enerccio.joi.domain.bodies.DescribedPart.of(model, capabilities)).extracting(com.github.enerccio.joi.domain.bodies.DescribedPart::id)
+                .containsExactly("mesh:Skirt");
+
+        // put back, it is as it was
+        model.setRemovedToggles(List.of());
+        modelService.save(model);
+        assertThat(bodyService.toggles(bodyService.find(body.getId()))).containsAllEntriesOf(shown(false, true, true));
+    }
+
+    @Test
     void aPartSwitchedAfterAnOutfitTakesOverFromIt() throws Exception {
         Model model = wardrobe();
         model.setDescribeToggles(List.of("mesh:Hat"));

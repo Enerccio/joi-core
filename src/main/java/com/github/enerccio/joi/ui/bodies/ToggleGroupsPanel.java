@@ -85,7 +85,7 @@ public class ToggleGroupsPanel {
     public void show() {
         Model model = currentModel.get();
         ModelCapabilities capabilities = model == null ? null : ModelCapabilities.fromJson(model.getCapabilities());
-        layout.setVisible(capabilities != null && !capabilities.toggles().isEmpty());
+        layout.setVisible(capabilities != null && !model.kept(capabilities).toggles().isEmpty());
         groups = model == null ? new ArrayList<>() : new ArrayList<>(model.toggleGroups());
         groupsLayout.removeAll();
         toggleBoxes.clear();
@@ -100,7 +100,7 @@ public class ToggleGroupsPanel {
     private Component group(Model model, ModelCapabilities capabilities, int index) {
         ToggleGroup group = groups.get(index);
         Map<String, ModelCapabilities.Toggle> byId = new LinkedHashMap<>();
-        capabilities.toggles().forEach(toggle -> byId.put(toggle.id(), toggle));
+        model.kept(capabilities).toggles().forEach(toggle -> byId.put(toggle.id(), toggle));
 
         TextField name = new TextField();
         name.addThemeVariants(TextFieldVariant.LUMO_SMALL);
@@ -132,10 +132,12 @@ public class ToggleGroupsPanel {
             if (!e.isFromClient()) {
                 return;
             }
-            List<String> ids = byId.keySet().stream().filter(e.getValue()::contains).toList();
+            List<String> ids = new ArrayList<>(byId.keySet().stream().filter(e.getValue()::contains).toList());
             ToggleGroup now = groups.get(index);
+            // a removed toggle is not offered, but put back it is in its group again
+            now.toggles().stream().filter(id -> !byId.containsKey(id)).forEach(ids::add);
             // the states follow; the box stays open to pick more
-            replace(index, now.withToggles(new ArrayList<>(ids)), false);
+            replace(index, now.withToggles(ids), false);
             fillStates(statesBox, model, byId, index);
             // the other groups no longer offer the toggles taken here, and offer again the ones let go
             for (int other = 0; other < toggleBoxes.size(); other++) {

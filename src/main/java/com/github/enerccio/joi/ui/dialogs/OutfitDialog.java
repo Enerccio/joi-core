@@ -152,7 +152,7 @@ public class OutfitDialog extends Dialog {
         boxes.addClassName(JoiCssStyles.OUTFIT_TOGGLES);
         Map<String, Boolean> start = outfit != null ? outfit.toggles() : BodyState.shownNow(model, states());
         if (capabilities != null) {
-            for (ModelCapabilities.Toggle toggle : capabilities.toggles()) {
+            for (ModelCapabilities.Toggle toggle : model.kept(capabilities).toggles()) {
                 String name = model.toggleName(toggle);
                 Checkbox box = new Checkbox(toggle.key() == null ? name : name + " (" + toggle.key() + ")");
                 box.setValue(start.getOrDefault(toggle.id(), model.shownByDefault(toggle)));

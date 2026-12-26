@@ -55,6 +55,15 @@ class ModelCapabilitiesTest {
     }
 
     @Test
+    void aMeshSwitchedOffInUnityStartsHidden() throws Exception {
+        File file = glb(dir, "off.vrm", """
+                {"nodes": [{"name": "Body", "mesh": 0}, {"name": "Tank", "mesh": 0, "extras": {"joi_hidden": 1}}], "meshes": [{"primitives": [{}]}],
+                 "extensions": {"VRMC_vrm": {}}}""");
+        assertThat(ModelCapabilities.read(file).toggles()).containsExactly(new ModelCapabilities.Toggle("Body", null, false, true),
+                new ModelCapabilities.Toggle("Tank", null, false, false));
+    }
+
+    @Test
     void togglesHavePlainDefaultNames() {
         assertThat(new ModelCapabilities.Toggle("Headgear", "Hide Halo", true, true).defaultName()).isEqualTo("halo");
         assertThat(new ModelCapabilities.Toggle("Headgear", "Side Bangs Off", true, true).defaultName()).isEqualTo("side bangs");
