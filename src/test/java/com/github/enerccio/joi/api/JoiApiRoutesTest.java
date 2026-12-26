@@ -53,6 +53,14 @@ class JoiApiRoutesTest {
     }
 
     @Test
+    void aRouteSaysHowLargeABodyItStreams() {
+        JoiApiRoutes routes = started((JoiApiRoute) () -> List.of(new JoiApiRoute.Endpoint("POST", "uploads", ONE, 1000), new JoiApiRoute.Endpoint("GET", "uploads", TWO)));
+        assertThat(routes.upload("POST", List.of("uploads"))).isEqualTo(1000);
+        assertThat(routes.upload("GET", List.of("uploads"))).isZero();
+        assertThat(routes.upload("POST", List.of("others"))).isZero();
+    }
+
+    @Test
     void aCallIsAnsweredByTheRouteOfItsMethodAndPath() {
         JoiApiRoutes routes = started(route(ONE, "GET jois/*", "GET jois/*/chat"), route(TWO, "GET jois/*/tasks", "PUT jois/*"));
         assertThat(routes.find("get", List.of("jois", "a"))).isSameAs(ONE);

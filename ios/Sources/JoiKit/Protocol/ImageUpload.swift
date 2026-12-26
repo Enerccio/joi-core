@@ -1,0 +1,26 @@
+// Written by Joi's SwiftGenerator from the JSON Schemas of the protocol. Do not edit.
+// From ImageUpload.schema.json.
+
+import Foundation
+
+/// POST /api/v1/jois/{id}/images (since 1.11): an image the server took, to be sent with a message in `ChatRequest.images` or `Say.images`.
+public struct ImageUpload: Codable, Hashable, Sendable {
+    /// The image's stable id.
+    public var id: String
+    /// What the server keeps it as (image/jpeg): a large image is scaled down to 1568 pixels on its longest side and written as JPEG, which is also what the model gets.
+    public var mimeType: String
+    /// Its size in bytes, as kept.
+    public var size: Int
+    /// Its width in pixels, as kept.
+    public var width: Int
+    /// Its height in pixels, as kept.
+    public var height: Int
+
+    public init(id: String, mimeType: String, size: Int, width: Int, height: Int) {
+        self.id = id
+        self.mimeType = mimeType
+        self.size = size
+        self.width = width
+        self.height = height
+    }
+}

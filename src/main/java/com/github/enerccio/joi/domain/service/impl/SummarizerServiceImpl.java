@@ -350,6 +350,8 @@ public class SummarizerServiceImpl implements SummarizerService, InitializingBea
         if (chatService.busy(joi, first.getConversation())) {
             throw new IllegalStateException("She is answering in this conversation");
         }
+        // the one of a message may not be loaded: that would show only after the messages are gone
+        Joi stored = joiService.find(joi.getId());
         synchronized (takenBack) {
             takenBack.merge(joi.getId(), 1, Integer::sum);
             List<ChatMessage> gone = chatMessageService.findFrom(joi, first);
@@ -363,7 +365,7 @@ public class SummarizerServiceImpl implements SummarizerService, InitializingBea
             changed(joi.getId());
             if (!gone.isEmpty()) {
                 // the files that came with the messages; one she only changed stays as it is
-                workspaceService.delete(joi, conversations.memoryScope(joi, first.getConversation()),
+                workspaceService.delete(stored, conversations.memoryScope(stored, first.getConversation()),
                         gone.stream().flatMap(message -> message.ownFilePaths().stream()).distinct().toList());
                 chatService.takenBack(first);
             }

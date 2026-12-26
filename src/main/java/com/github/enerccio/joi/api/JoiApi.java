@@ -458,7 +458,7 @@ public class JoiApi implements JoiApiRoute, DisposableBean {
     }
 
     /** The file with its hash as the ETag; 304 when the client has it already. */
-    private void file(ApiCall call, ApiSink sink, File file, String hash, String contentType, String name) throws IOException {
+    public static void file(ApiCall call, ApiSink sink, File file, String hash, String contentType, String name) throws IOException {
         String etag = "\"" + hash + "\"";
         String ascii = name.replaceAll("[^\\x20-\\x7e]|\"", "_");
         Map<String, String> headers = Map.of("ETag", etag, "Cache-Control", "private, no-cache",

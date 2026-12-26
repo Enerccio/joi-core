@@ -49,6 +49,12 @@ public class JoiApiRoutes implements SmartInitializingSingleton {
         }
     }
 
+    /** How large the body may be when the call streams it ({@link JoiApiRoute.Endpoint#upload}), 0 when it is read whole. */
+    long upload(String method, List<String> path) {
+        return routes.stream().flatMap(route -> route.endpoints().stream()).filter(endpoint -> endpoint.matches(method, path))
+                .mapToLong(JoiApiRoute.Endpoint::upload).findFirst().orElse(0);
+    }
+
     /** What answers the call of a user, null for nothing. */
     JoiApiRoute.Handler find(String method, List<String> path) {
         return routes.stream().flatMap(route -> route.endpoints().stream()).filter(endpoint -> endpoint.matches(method, path))

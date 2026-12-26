@@ -22,8 +22,14 @@ public interface JoiApiRoute {
      * @param method the method, in capitals
      * @param path   the path after {@code /api/v1/}; a star is any one segment, never the first one. No other endpoint matches the
      *               same call (the server does not start with two)
+     * @param upload how many bytes the body may have when the call streams it to the disk itself ({@link ApiCall#bodyStream()}: it is not read
+     *               before the credentials are checked), 0 for a body that is read whole
      */
-    record Endpoint(String method, String path, Handler handler) {
+    record Endpoint(String method, String path, Handler handler, long upload) {
+
+        public Endpoint(String method, String path, Handler handler) {
+            this(method, path, handler, 0);
+        }
 
         /** Whether the call is this one. */
         boolean matches(String method, List<String> segments) {

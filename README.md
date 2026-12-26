@@ -45,6 +45,11 @@ a character: with whom, with which memories, with a body or not, with which mode
 contributors of tabs and settings, `JoiApiRoute`, ...), found by their type. The whole list, and each part in detail, is on the page
 [The core](https://github.com/Enerccio/Joi/blob/master/manual/developer/core.md) of Joi's developer manual.
 
+## The phone apps
+
+`ios/` is **JoiKit**, a Swift package for the iOS app of an application: the types of the core's protocol, pairing and requests, event streams, the readers of `.joim` and `.joia`, the view that shows a body, the speech
+player and image input. `swift test` runs its tests on a Mac. `renderer/` is the page the body view shows; `npm install && npm run build` writes it to `renderer/dist`, which the application puts into its app.
+
 ## The database
 
 The core has entities but no migrations: the tables are the application's, in its own Flyway history, and when an entity of the core changes, every application on

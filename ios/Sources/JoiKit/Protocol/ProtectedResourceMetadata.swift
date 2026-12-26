@@ -1,0 +1,29 @@
+// Written by Joi's SwiftGenerator from the JSON Schemas of the protocol. Do not edit.
+// From ProtectedResourceMetadata.schema.json.
+
+import Foundation
+
+/// GET /.well-known/oauth-protected-resource (RFC 9728): the HTTP API as a resource and the server whose tokens it takes.
+public struct ProtectedResourceMetadata: Codable, Hashable, Sendable {
+    public var resource: String
+    public var authorizationServers: [String]
+    public var scopesSupported: [String]
+    public var bearerMethodsSupported: [String]
+    public var resourceName: String
+
+    public init(resource: String, authorizationServers: [String], scopesSupported: [String], bearerMethodsSupported: [String], resourceName: String) {
+        self.resource = resource
+        self.authorizationServers = authorizationServers
+        self.scopesSupported = scopesSupported
+        self.bearerMethodsSupported = bearerMethodsSupported
+        self.resourceName = resourceName
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case resource
+        case authorizationServers = "authorization_servers"
+        case scopesSupported = "scopes_supported"
+        case bearerMethodsSupported = "bearer_methods_supported"
+        case resourceName = "resource_name"
+    }
+}

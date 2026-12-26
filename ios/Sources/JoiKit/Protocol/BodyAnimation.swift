@@ -1,0 +1,22 @@
+// Written by Joi's SwiftGenerator from the JSON Schemas of the protocol. Do not edit.
+// From BodyAnimation.schema.json.
+
+import Foundation
+
+/// An animation a body plays; its steps and clips are in the .joia.
+public struct BodyAnimation: Codable, Hashable, Sendable {
+    /// The id of the animation, as in the .joia.
+    public var id: String
+    public var name: String?
+    /// What it shows, null when not described.
+    public var description: String?
+    /// Whether the whole animation starts again after its last step until it is finished.
+    public var loop: Bool
+
+    public init(id: String, name: String? = nil, description: String? = nil, loop: Bool) {
+        self.id = id
+        self.name = name
+        self.description = description
+        self.loop = loop
+    }
+}

@@ -1,0 +1,22 @@
+// Written by Joi's SwiftGenerator from the JSON Schemas of the protocol. Do not edit.
+// From BodyOutfit.schema.json.
+
+import Foundation
+
+/// An outfit of the body (since 1.12): a preset of its toggles. A node lists them and puts one on with an outfit frame.
+public struct BodyOutfit: Codable, Hashable, Sendable {
+    /// The outfit's id.
+    public var id: String
+    public var name: String
+    /// How she looks in it, null when it is not described.
+    public var description: String?
+    /// Whether she wears it now: the state of the body's toggles is the outfit's.
+    public var worn: Bool
+
+    public init(id: String, name: String, description: String? = nil, worn: Bool) {
+        self.id = id
+        self.name = name
+        self.description = description
+        self.worn = worn
+    }
+}

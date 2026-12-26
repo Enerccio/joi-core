@@ -1,5 +1,6 @@
 package com.github.enerccio.joi.api;
 
+import com.github.enerccio.joi.protocol.CoreProtocol;
 import com.github.enerccio.joi.domain.chat.ChatImages;
 import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
@@ -16,6 +17,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
@@ -42,13 +44,19 @@ public class JoiApiServlet extends HttpServlet {
         // an image or the JAR of an extension is streamed to the disk by the call itself, after its credentials were checked: not read here
         boolean image = "POST".equalsIgnoreCase(request.getMethod()) && JoiApi.isImageUpload(path);
         boolean extension = JoiAdminApi.isExtensionUpload(request.getMethod(), path);
-        boolean upload = image || extension;
+        long streamed = image || extension || !path.startsWith(CoreProtocol.API + "/") ? 0
+                : context.getBean(JoiApiRoutes.class).upload(request.getMethod(), List.of(path.substring(CoreProtocol.API.length() + 1).split("/")));
+        boolean upload = image || extension || streamed > 0;
         if (image && request.getContentLengthLong() > ChatImages.MAX_BYTES) {
             JoiApi.error(sink, 413, "bad_image", "The image is larger than " + (ChatImages.MAX_BYTES / 1024 / 1024) + " MB");
             return;
         }
         if (extension && request.getContentLengthLong() > JoiAdminApi.MAX_EXTENSION_BYTES) {
             JoiApi.error(sink, 413, "bad_request", "The JAR is larger than " + (JoiAdminApi.MAX_EXTENSION_BYTES / 1024 / 1024) + " MB");
+            return;
+        }
+        if (streamed > 0 && request.getContentLengthLong() > streamed) {
+            JoiApi.error(sink, 413, "bad_request", "The body is larger than " + (streamed / 1024 / 1024) + " MB");
             return;
         }
         if (!upload && request.getContentLengthLong() > MAX_BODY_BYTES) {
