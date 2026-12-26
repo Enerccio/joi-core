@@ -6,7 +6,7 @@ import com.github.enerccio.joi.domain.chat.JoiInference;
 import com.github.enerccio.llm.commons.domain.service.InferenceSession;
 import com.github.enerccio.joi.domain.model.impl.Joi;
 import com.github.enerccio.joi.domain.service.*;
-import com.github.enerccio.joi.protocol.JoiProtocol;
+import com.github.enerccio.joi.protocol.CoreProtocol;
 import com.github.enerccio.llm.commons.domain.model.impl.OpenAICompatible;
 import com.github.enerccio.llm.commons.api.ApiConfiguration;
 import com.github.enerccio.llm.commons.domain.security.model.ApiAccess;
@@ -39,7 +39,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 /**
  * Joi's API without HTTP: the auth (the platform's keys and no auth, its scopes; the OAuth endpoints are the platform's and tested
  * there), the assistants, and chat on the fake model, whole
- * and streamed. Every answer is checked against the schemas of joi-protocol. The calls the assistant adds are in {@code AssistantApiTest} of joi-server.
+ * and streamed. Every answer is checked against the schemas of joi-core-protocol. The calls the assistant adds are in {@code AssistantApiTest} of joi-server.
  */
 class JoiApiTest extends PlatformTestBase {
 
@@ -337,8 +337,8 @@ class JoiApiTest extends PlatformTestBase {
         useModel();
         llm.enqueue(MockLLMResponse.chunks("Hel", "lo ", "there."));
         Answer answer = call("POST", "/api/v1/jois/" + joi.getUuid() + "/chat", "Bearer " + token, "{\"text\": \"Hi\"}",
-                "Accept", JoiProtocol.EVENT_STREAM);
-        assertThat(answer.contentType).isEqualTo(JoiProtocol.EVENT_STREAM);
+                "Accept", CoreProtocol.EVENT_STREAM);
+        assertThat(answer.contentType).isEqualTo(CoreProtocol.EVENT_STREAM);
         List<String> names = answer.eventNames();
         assertThat(names).startsWith("text").endsWith("reply", "done").doesNotContain("error", "audio");
         StringBuilder text = new StringBuilder();

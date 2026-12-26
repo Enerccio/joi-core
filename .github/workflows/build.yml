@@ -1,0 +1,63 @@
+# Builds the core and its protocol and runs their tests against llm-vaadin-commons (its master, or the tag of the version in pom.xml
+# when one exists) on every push and pull request. The tests use SQLite and a fake model server: no network, no API key.
+name: Build
+
+on:
+  push:
+    branches: [master]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Version of the platform
+        id: platform
+        run: echo "version=$(sed -n 's:.*<llm-vaadin-commons.version>\(.*\)</llm-vaadin-commons.version>.*:\1:p' pom.xml)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v7
+        with:
+          repository: Enerccio/llm-vaadin-commons
+          path: llm-vaadin-commons
+          fetch-depth: 0
+
+      - name: The platform at its version
+        working-directory: llm-vaadin-commons
+        run: git checkout "v${{ steps.platform.outputs.version }}" 2>/dev/null || echo "no tag v${{ steps.platform.outputs.version }}, building master"
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+
+      - name: Install the platform
+        # with its test-jar, which the core's tests use; its own tests belong to it
+        run: |
+          mvn -B -ntp -DskipTests install -f llm-vaadin-commons/protocol/pom.xml
+          mvn -B -ntp -DskipTests install -f llm-vaadin-commons/pom.xml
+
+      - name: Protocol
+        run: mvn -B -ntp install -f protocol/pom.xml
+
+      - name: Build and test the core
+        run: mvn -B -ntp clean package
+
+      - name: Test reports
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: surefire-reports
+          path: '**/target/surefire-reports'

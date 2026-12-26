@@ -14,7 +14,7 @@ import com.github.enerccio.joi.domain.chat.turn.TurnInput;
 import com.github.enerccio.joi.domain.collections.ChatMessageType;
 import com.github.enerccio.joi.domain.model.impl.*;
 import com.github.enerccio.joi.domain.service.*;
-import com.github.enerccio.joi.protocol.JoiProtocol;
+import com.github.enerccio.joi.protocol.CoreProtocol;
 import com.github.enerccio.joi.protocol.http.*;
 import com.github.enerccio.joi.protocol.joia.JoiaFile;
 import com.github.enerccio.joi.protocol.joim.JoimFile;
@@ -57,7 +57,7 @@ import java.util.*;
 import java.util.concurrent.*;
 
 /**
- * Joi's API ({@value JoiProtocol#API}, see {@code joi-protocol}): authenticates the call with the platform's credentials
+ * Joi's API ({@value CoreProtocol#API}, see {@code joi-core-protocol}): authenticates the call with the platform's credentials
  * ({@link ApiKeyService#authenticateHeader}: a token, an OAuth access token, or nobody when the configuration allows it; the
  * OAuth endpoints are the platform's {@code OAuthServlet}), makes the request context of its user
  * ({@link ApiRequestAttributes}, no session of the container) and answers. The assistants, one of them, chat with
@@ -157,14 +157,14 @@ public class JoiApi implements JoiApiRoute, DisposableBean {
         try (ApiRequestAttributes anonymous = new ApiRequestAttributes(new User(), new SessionPoint());
              InRequestScope _ = new InRequestScope(anonymous)) {
             String path = StringUtils.removeEnd(call.path(), "/");
-            if (path.equals(JoiProtocol.API)) {
+            if (path.equals(CoreProtocol.API)) {
                 if (!"GET".equalsIgnoreCase(call.method())) {
                     error(sink, 405, "bad_request", "Use GET");
                 } else {
                     json(sink, 200, serverInfo(call));
                 }
-            } else if (path.startsWith(JoiProtocol.API + "/")) {
-                String below = path.substring(JoiProtocol.API.length() + 1);
+            } else if (path.startsWith(CoreProtocol.API + "/")) {
+                String below = path.substring(CoreProtocol.API.length() + 1);
                 JoiApiOpenRoute open = below.contains("/") ? routes.open(StringUtils.substringBefore(below, "/")) : null;
                 if (open != null) {
                     open.handle(call, StringUtils.substringAfter(below, "/"), sink);
@@ -190,7 +190,7 @@ public class JoiApi implements JoiApiRoute, DisposableBean {
         Principal principal = authenticate(call);
         if (principal == null) {
             sink.respond(401, JSON, body(new ApiError("unauthorized",
-                            "Valid credentials are needed: Authorization: Bearer <token>, see GET " + JoiProtocol.API)),
+                            "Valid credentials are needed: Authorization: Bearer <token>, see GET " + CoreProtocol.API)),
                     Map.of("WWW-Authenticate", "Bearer realm=\"joi\""));
             return;
         }
@@ -351,7 +351,7 @@ public class JoiApi implements JoiApiRoute, DisposableBean {
         if (body == null) {
             throw new ApiException(404, "no_body", joiService.name(joi) + " is in no body");
         }
-        String base = baseUrl(call) + JoiProtocol.API;
+        String base = baseUrl(call) + CoreProtocol.API;
         Model model = model(body.getModel());
         List<BodyPart> parts = new ArrayList<>();
         List<BodyToggle> toggles = new ArrayList<>();
@@ -521,7 +521,7 @@ public class JoiApi implements JoiApiRoute, DisposableBean {
             throw new IllegalArgumentException("The text is longer than " + MAX_TEXT + " characters");
         }
         String accept = StringUtils.defaultString(call.header("Accept"));
-        boolean stream = request.streamOrDefault() || accept.contains(JoiProtocol.EVENT_STREAM);
+        boolean stream = request.streamOrDefault() || accept.contains(CoreProtocol.EVENT_STREAM);
         if (chatService.chatModel(joi) == null) {
             throw new NoModelException(joiService.name(joi) + " has no chat model: choose one in her About tab or in User Settings");
         }
@@ -641,7 +641,7 @@ public class JoiApi implements JoiApiRoute, DisposableBean {
     }
 
     private ServerInfo serverInfo(ApiCall call) throws Exception {
-        return new ServerInfo(JoiProtocol.VERSION, "joi-server", version(),
+        return new ServerInfo(CoreProtocol.VERSION, "joi-server", version(),
                 new OAuthEndpoint(apiKeyService, apiAccessService, deviceAuthorizationService).authInfo(call.baseUrl()));
     }
 

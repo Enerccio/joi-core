@@ -9,7 +9,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.github.enerccio.joi.domain.model.impl.Body;
 import com.github.enerccio.joi.domain.model.impl.Joi;
 import com.github.enerccio.joi.domain.service.BodyService;
-import com.github.enerccio.joi.protocol.node.ShowExpression;
+import com.github.enerccio.joi.protocol.CoreProtocol;
 import com.github.enerccio.llm.commons.domain.service.function.FunctionDefinition;
 import com.github.enerccio.llm.commons.domain.service.function.FunctionSet;
 import org.apache.commons.lang3.StringUtils;
@@ -76,7 +76,7 @@ public class ExpressionTools implements TurnToolProvider {
         }
         properties.putObject("strength").put("type", "number").put("minimum", 0.1).put("maximum", 1)
                 .put("description", "How strong, 0.1 (a hint) to 1 (full); 0.8 when left out.");
-        properties.putObject("seconds").put("type", "number").put("minimum", 1).put("maximum", ShowExpression.MAX_SECONDS)
+        properties.putObject("seconds").put("type", "number").put("minimum", 1).put("maximum", CoreProtocol.MAX_EXPRESSION_SECONDS)
                 .put("description", "How long you hold it, 1 to 60 seconds; 4 when left out.");
         schema.putArray("required").add("expression");
         return FunctionDefinition.dynamic(SET_EXPRESSION, "Shows an expression on your face now, for a few seconds: a "
@@ -91,7 +91,7 @@ public class ExpressionTools implements TurnToolProvider {
                 return;
             }
             Double weight = number(arguments.get("strength"), 0.1, 1);
-            Double seconds = number(arguments.get("seconds"), 1, ShowExpression.MAX_SECONDS);
+            Double seconds = number(arguments.get("seconds"), 1, CoreProtocol.MAX_EXPRESSION_SECONDS);
             try {
                 int shown = stages.express(joi, name, weight, seconds);
                 continuation.complete(shown == 0 ? "You are not shown anywhere now, nobody saw it." : "You show " + name + ".");

@@ -34,7 +34,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 /**
  * The administration calls of the API ({@code /api/v1/admin}): the scopes of a token (given only by an administrator, working
  * only while the owner is one, never on an OAuth device), the update of the installation and the extensions (on a stand-in
- * for OSGi, which the tests do not start). Every answer is checked against the schemas of joi-protocol.
+ * for OSGi, which the tests do not start). Every answer is checked against the schemas of joi-core-protocol.
  */
 class JoiAdminApiTest extends PlatformTestBase {
 

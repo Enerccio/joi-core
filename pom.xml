@@ -27,9 +27,6 @@
     <spring.version>7.0.8</spring.version>
     <aspectj.version>1.9.25.1</aspectj.version>
     <junit.version>6.0.3</junit.version>
-    <!-- a module of Joi's repository, with Joi's version. An application whose reactor has it at another version gives it as a user
-         property, which wins over this one (Joi does it in .mvn/maven.config) -->
-    <joi-protocol.version>0.1.0-SNAPSHOT</joi-protocol.version>
     <!-- test JVMs, each with its own Spring context and SQLite database -->
     <test.forks>2</test.forks>
     <test.heap>-Xmx1g</test.heap>
@@ -56,11 +53,6 @@
       </dependency>
       <dependency>
         <groupId>io.github.enerccio</groupId>
-        <artifactId>joi-protocol</artifactId>
-        <version>${joi-protocol.version}</version>
-      </dependency>
-      <dependency>
-        <groupId>io.github.enerccio</groupId>
         <artifactId>llm-vaadin-commons</artifactId>
         <version>${llm-vaadin-commons.version}</version>
       </dependency>
@@ -80,10 +72,11 @@
       <artifactId>llm-vaadin-commons</artifactId>
     </dependency>
 
-    <!-- the records and schemas of the HTTP API and the .joim / .joia containers -->
+    <!-- the records and schemas of the HTTP API and the .joim / .joia containers: protocol/, built first -->
     <dependency>
       <groupId>io.github.enerccio</groupId>
-      <artifactId>joi-protocol</artifactId>
+      <artifactId>joi-core-protocol</artifactId>
+      <version>${project.version}</version>
     </dependency>
 
     <!-- the servlet of the HTTP API; the container has it -->

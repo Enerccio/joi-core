@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <!-- The public API of joi-core (packages com.github.enerccio.joi.protocol): the calls of its HTTP API and the .joim / .joia
+       files. The JSON Schemas and openapi-core.yaml in src/main/resources/joi-protocol are the source of truth, the records
+       follow them. Plain Java and Gson only, so a client (a node, an app) can use it without Vaadin, Spring or Hibernate. An
+       application that adds calls has a protocol module of its own on top of this one, as Joi's joi-protocol.
+       Same version as the core; built before it (an application lists it as a module before the core). -->
+  <groupId>io.github.enerccio</groupId>
+  <artifactId>joi-core-protocol</artifactId>
+  <version>0.1.0</version>
+  <packaging>jar</packaging>
+  <name>joi-core-protocol</name>
+
+  <properties>
+    <java.version>25</java.version>
+    <maven.compiler.source>25</maven.compiler.source>
+    <maven.compiler.target>25</maven.compiler.target>
+    <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+    <!-- the platform the core is built against, as in the core's POM -->
+    <llm-vaadin-commons.version>1.1.0</llm-vaadin-commons.version>
+  </properties>
+
+  <dependencies>
+    <!-- the login of clients (OAuth device login, local token, pairing link): the platform's wire format -->
+    <dependency>
+      <groupId>io.github.enerccio</groupId>
+      <artifactId>llm-vaadin-commons-protocol</artifactId>
+      <version>${llm-vaadin-commons.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>com.google.code.gson</groupId>
+      <artifactId>gson</artifactId>
+      <version>2.10.1</version>
+    </dependency>
+
+    <dependency>
+      <groupId>org.junit.jupiter</groupId>
+      <artifactId>junit-jupiter</artifactId>
+      <version>6.0.3</version>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>com.networknt</groupId>
+      <artifactId>json-schema-validator</artifactId>
+      <version>1.5.6</version>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.assertj</groupId>
+      <artifactId>assertj-core</artifactId>
+      <version>3.27.3</version>
+      <scope>test</scope>
+    </dependency>
+  </dependencies>
+
+  <build>
+    <plugins>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-compiler-plugin</artifactId>
+        <version>3.15.0</version>
+        <configuration>
+          <release>${java.version}</release>
+          <encoding>UTF-8</encoding>
+          <parameters>true</parameters>
+        </configuration>
+      </plugin>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-surefire-plugin</artifactId>
+        <version>3.5.4</version>
+      </plugin>
+    </plugins>
+  </build>
+</project>

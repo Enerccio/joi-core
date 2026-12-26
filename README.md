@@ -21,8 +21,13 @@ It has no nodes, tasks, alerts, web search or events told to her: those are Joi'
 </dependency>
 ```
 
-It is not published to a Maven repository: add this repository as a git submodule of the application and make it a module of the application's reactor, as Joi
-does. The version is the core's own and does not follow the application's.
+It is not published to a Maven repository: add this repository as a git submodule of the application and list `joi-core/protocol` and then `joi-core` as modules of
+the application's reactor, as Joi does. The version is the core's own and does not follow the application's.
+
+`protocol/` is a second artifact, `joi-core-protocol` (the same version, plain Java and Gson), for clients that need none of the rest: the JSON Schemas of the HTTP API,
+its description `openapi-core.yaml`, the `.joim` and `.joia` files with their documentation, and the Java records that follow them
+(`protocol/src/main/resources/joi-protocol`). `joi-core` depends on it. An application that adds calls has a protocol module of its own that depends on this one and takes the core's calls
+into its OpenAPI document by `$ref`, as [Joi's](https://github.com/Enerccio/Joi/tree/master/joi-protocol) does. The files of both are in `joi-protocol/` on the class path, so give yours other names.
 
 An application on the core is a WAR that brings:
 
@@ -50,30 +55,25 @@ start its history from it.
 
 ## Building
 
-JDK 25 or newer and Maven 3.9. Two libraries are not on Maven Central and have to be in the local Maven repository first:
-
-| Artifact | Where it is |
-|---|---|
-| `llm-vaadin-commons` 1.1.0, with its test-jar, and `llm-vaadin-commons-protocol` | the platform's repository |
-| `joi-protocol` 0.1.0-SNAPSHOT and its parent POM `joi-parent`: the records and schemas of the HTTP API, the `.joim` and `.joia` files | Joi's repository |
-
-A clone of Joi has both, and the core too:
+JDK 25 or newer and Maven 3.9. The platform is not on Maven Central and has to be in the local Maven repository first (`llm-vaadin-commons` 1.1.0 with its
+test-jar, and `llm-vaadin-commons-protocol`):
 
 ```sh
-git clone --recurse-submodules https://github.com/Enerccio/Joi.git && cd Joi
-mvn -N install
-mvn install -DskipTests -pl llm-vaadin-commons/protocol,llm-vaadin-commons,joi-protocol
+git clone https://github.com/Enerccio/llm-vaadin-commons.git
+mvn install -DskipTests -f llm-vaadin-commons/protocol/pom.xml
+mvn install -DskipTests -f llm-vaadin-commons/pom.xml
 ```
 
-Then, in this repository:
+Then, in this repository, the protocol before the core:
 
 ```sh
+mvn install -f protocol/pom.xml    # joi-core-protocol, with its tests
 mvn install -DskipTests            # the JAR and the test-jar into ~/.m2
 mvn test                           # the tests: SQLite, a fake model server, no network
 mvn test -Dtest=ChatTurnTest
 ```
 
-`joi-protocol.version` in the POM is the version of `joi-protocol`; give another with `-Djoi-protocol.version=...`.
+Nothing of an application is needed.
 
 The conversion of models and animations needs Blender with the VRM add-on (`joi.blender`); the tests do not.
 

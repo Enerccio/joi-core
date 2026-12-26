@@ -1,7 +1,7 @@
 package com.github.enerccio.joi.api;
 
 import com.github.enerccio.joi.domain.model.impl.Joi;
-import com.github.enerccio.joi.protocol.JoiProtocol;
+import com.github.enerccio.joi.protocol.CoreProtocol;
 import com.github.enerccio.llm.commons.domain.security.model.ApiAccess;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -20,7 +20,7 @@ import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** What the tests of the HTTP API share, here and in joi-server: the answer of a call without HTTP, and the check of it against the schemas of joi-protocol. */
+/** What the tests of the HTTP API share, here and in joi-server: the answer of a call without HTTP, and the check of it against the schemas of the protocol (the folder joi-protocol/ of the class path, which the core's protocol and the application's share). */
 final class ApiFixtures {
 
     private static final String BASE = "https://github.com/Enerccio/joi/protocol/v1/";
@@ -67,7 +67,7 @@ final class ApiFixtures {
         @Override
         public EventStream events() {
             status = 200;
-            contentType = JoiProtocol.EVENT_STREAM;
+            contentType = CoreProtocol.EVENT_STREAM;
             return new EventStream() {
                 @Override
                 public synchronized void send(String event, String json) {
