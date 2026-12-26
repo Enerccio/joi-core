@@ -1,5 +1,7 @@
 package com.github.enerccio.joi.ui.dialogs;
 
+import com.github.enerccio.joi.domain.settings.CoreFeatures;
+import com.github.enerccio.joi.ui.tabs.TabPlace;
 import com.github.enerccio.joi.domain.model.impl.Joi;
 import com.github.enerccio.joi.domain.events.CharacterEvent;
 import com.github.enerccio.joi.domain.service.JoiService;
@@ -60,6 +62,9 @@ public class JoiDialog extends Dialog {
     @Autowired
     private TabContributors contributors;
 
+    @Autowired
+    private CoreFeatures features;
+
     private Joi joi;
     private Runnable onClose = () -> {
     };
@@ -106,6 +111,11 @@ public class JoiDialog extends Dialog {
         byOrder.put(CoreTab.DIALOG_MEMORIES.order(), memoriesPart);
         byOrder.put(CoreTab.DIALOG_SUMMARIES.order(), summariesPart);
         byOrder.put(CoreTab.DIALOG_CHATS.order(), chatsPart);
+        for (CoreTab tab : CoreTab.values()) {
+            if (tab.place() == TabPlace.JOI_DIALOG && !features.shows(tab)) {
+                byOrder.remove(tab.order());
+            }
+        }
         for (JoiDialogContributor.Tab tab : contributors.dialogTabs()) {
             byOrder.put(tab.order(), tab.part().apply(this));
         }

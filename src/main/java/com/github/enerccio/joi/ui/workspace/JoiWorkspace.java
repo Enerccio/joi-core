@@ -1,5 +1,6 @@
 package com.github.enerccio.joi.ui.workspace;
 
+import com.github.enerccio.joi.domain.settings.CoreFeatures;
 import com.flowingcode.vaadin.addons.fontawesome.FontAwesome.Solid;
 import com.github.enerccio.joi.loc.J_L;
 import com.github.enerccio.joi.ui.tabs.CoreTab;
@@ -62,6 +63,9 @@ public class JoiWorkspace implements BaseWorkspace {
     @Autowired
     private TabContributors contributors;
 
+    @Autowired
+    private CoreFeatures features;
+
     private HTabSheet tabs;
 
     // the parts under the keys of the stored state; a key never changes. The parts the application adds and the admin
@@ -104,13 +108,13 @@ public class JoiWorkspace implements BaseWorkspace {
         layout.add(tabs);
 
         Map<Integer, List<WorkspaceContributor.Tab>> byOrder = new TreeMap<>();
-        byOrder.put(CoreTab.WORKSPACE_JOIS.order(), coreTab("jois", PartIcon.JOI, J_L.LABEL_JOIS));
-        byOrder.put(CoreTab.WORKSPACE_BODIES.order(), coreTab("bodies", PartIcon.BODIES, J_L.LABEL_BODIES));
-        byOrder.put(CoreTab.WORKSPACE_ANIMATIONS.order(), coreTab("animations", PartIcon.ANIMATIONS, J_L.LABEL_ANIMATIONS));
-        byOrder.put(CoreTab.WORKSPACE_ANIMATION_PACKS.order(), coreTab("animation-packs", PartIcon.ANIMATION_PACKS, J_L.LABEL_ANIMATION_PACKS));
-        byOrder.put(CoreTab.WORKSPACE_MODELS.order(), coreTab("models", PartIcon.MODELS, J_L.LABEL_MODELS));
-        byOrder.put(CoreTab.WORKSPACE_TRASH.order(), coreTab("trash", PartIcon.TRASH, L.LABEL_TRASH));
-        byOrder.put(CoreTab.WORKSPACE_SETTINGS.order(), coreTab("settings", PartIcon.SETTINGS, J_L.LABEL_USER_SETTINGS));
+        addCoreTab(byOrder, CoreTab.WORKSPACE_JOIS, "jois", PartIcon.JOI, J_L.LABEL_JOIS);
+        addCoreTab(byOrder, CoreTab.WORKSPACE_BODIES, "bodies", PartIcon.BODIES, J_L.LABEL_BODIES);
+        addCoreTab(byOrder, CoreTab.WORKSPACE_ANIMATIONS, "animations", PartIcon.ANIMATIONS, J_L.LABEL_ANIMATIONS);
+        addCoreTab(byOrder, CoreTab.WORKSPACE_ANIMATION_PACKS, "animation-packs", PartIcon.ANIMATION_PACKS, J_L.LABEL_ANIMATION_PACKS);
+        addCoreTab(byOrder, CoreTab.WORKSPACE_MODELS, "models", PartIcon.MODELS, J_L.LABEL_MODELS);
+        addCoreTab(byOrder, CoreTab.WORKSPACE_TRASH, "trash", PartIcon.TRASH, L.LABEL_TRASH);
+        addCoreTab(byOrder, CoreTab.WORKSPACE_SETTINGS, "settings", PartIcon.SETTINGS, J_L.LABEL_USER_SETTINGS);
         // what the application adds now; a tab it has later shows in the next workspace
         for (WorkspaceContributor contributor : contributors.workspace()) {
             byOrder.put(contributor.order(), contributor.tabs());
@@ -150,8 +154,13 @@ public class JoiWorkspace implements BaseWorkspace {
         return layout;
     }
 
-    private List<WorkspaceContributor.Tab> coreTab(String key, PartIcon icon, LocalizationKey caption) {
-        return List.of(new WorkspaceContributor.Tab(key, icon, loc.getValue(caption), partsByKey.get(key)));
+    /** One of the core's own tabs, unless the application hides it. */
+    private void addCoreTab(Map<Integer, List<WorkspaceContributor.Tab>> byOrder, CoreTab tab, String key, PartIcon icon, LocalizationKey caption) {
+        if (!features.shows(tab)) {
+            partsByKey.remove(key);
+            return;
+        }
+        byOrder.put(tab.order(), List.of(new WorkspaceContributor.Tab(key, icon, loc.getValue(caption), partsByKey.get(key))));
     }
 
     private void addTab(WorkspaceContributor.Tab added) throws Exception {

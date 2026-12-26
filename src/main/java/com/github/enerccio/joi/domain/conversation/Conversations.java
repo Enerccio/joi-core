@@ -1,5 +1,6 @@
 package com.github.enerccio.joi.domain.conversation;
 
+import com.github.enerccio.joi.domain.templates.ChatTemplateData;
 import com.github.enerccio.joi.defaults.JoiDefaults;
 import com.github.enerccio.joi.domain.model.impl.Conversation;
 import com.github.enerccio.joi.domain.model.impl.Joi;
@@ -45,6 +46,11 @@ public class Conversations {
     public <T extends JoiTemplateData> T named(T data, Joi joi, Conversation conversation) throws Exception {
         data.talkingTo(userName(joi, conversation));
         return data;
+    }
+
+    /** See {@link ConversationContext#templateData}. */
+    public ChatTemplateData templateData(Joi joi, Conversation conversation) throws Exception {
+        return context().templateData(joi, conversation);
     }
 
     /** See {@link ConversationContext#profile}. */

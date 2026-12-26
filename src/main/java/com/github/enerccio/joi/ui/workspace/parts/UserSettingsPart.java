@@ -330,7 +330,7 @@ public class UserSettingsPart implements WorkspacePart {
         layout.setPadding(false);
         for (PromptField field : promptFields.all()) {
             TextAreaPopoverComponent area = PromptAreas.create(loc, loc.getValue(field.label()), PromptAreas.TEMPLATE_HEIGHT,
-                    field.dataClass(), null);
+                    promptFields.dataClass(field), null);
             promptAreas.put(field, area);
             layout.add(area);
             if (field == JoiPromptField.MASTER_TEMPLATE) {
@@ -548,6 +548,12 @@ public class UserSettingsPart implements WorkspacePart {
             loading = false;
         }
         setChanged(false);
+        updateButtons();
+        // the tab that is selected from the start had no selection to be filled by
+        SettingsTabContributor.Panel selected = addedPanels.get(tabs.getSelectedTab());
+        if (selected != null) {
+            selected.refresh();
+        }
     }
 
     private void load() throws Exception {
@@ -581,7 +587,7 @@ public class UserSettingsPart implements WorkspacePart {
         for (PromptField field : promptAreas.keySet()) {
             TextAreaPopoverComponent area = promptAreas.get(field);
             area.setValue(StringUtils.defaultString(field.ofUser(setting)));
-            PromptAreas.showDefault(loc, area, field.dataClass(), field.fallback(defaults));
+            PromptAreas.showDefault(loc, area, promptFields.dataClass(field), field.fallback(defaults));
         }
 
         personalityGrid.setItems(personalities);
@@ -635,7 +641,7 @@ public class UserSettingsPart implements WorkspacePart {
                     continue;
                 }
                 TemplateService.ValidationResult result = templateService.isValidTemplate(area.getValue(), field.templateName(),
-                        field.dataClass());
+                        promptFields.dataClass(field));
                 if (!result.isValid()) {
                     Notification.error(loc.getValue(J_L.MSG_TEMPLATE_INVALID).formatted(result.errorMessage()));
                     return;

@@ -1,5 +1,6 @@
 package com.github.enerccio.joi.domain.conversation;
 
+import com.github.enerccio.joi.domain.templates.ChatTemplateData;
 import com.github.enerccio.joi.domain.model.impl.Conversation;
 import com.github.enerccio.joi.domain.model.impl.Joi;
 import com.github.enerccio.llm.commons.domain.service.inference.LLMChatMessage;
@@ -39,6 +40,19 @@ public interface ConversationContext {
      */
     default String memoryScope(Joi joi, Conversation conversation) throws Exception {
         return null;
+    }
+
+    /**
+     * The data of her system prompt, with the variables the application adds filled in; the core fills in its own. An application whose
+     * master template has more variables gives a subclass and names it in {@link #templateDataClass}.
+     */
+    default ChatTemplateData templateData(Joi joi, Conversation conversation) throws Exception {
+        return new ChatTemplateData();
+    }
+
+    /** The class of {@link #templateData}: the variables the user is told of beside the master template. */
+    default Class<? extends ChatTemplateData> templateDataClass() {
+        return ChatTemplateData.class;
     }
 
     /** Messages between her system prompt and the history, such as what she knows from another conversation; empty for none. */

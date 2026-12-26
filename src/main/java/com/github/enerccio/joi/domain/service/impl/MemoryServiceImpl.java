@@ -1,5 +1,6 @@
 package com.github.enerccio.joi.domain.service.impl;
 
+import com.github.enerccio.joi.domain.model.impl.ChatMessage;
 import com.github.enerccio.joi.domain.collections.MemoryImportance;
 import com.github.enerccio.joi.domain.model.impl.Joi;
 import com.github.enerccio.joi.domain.model.impl.Memory;
@@ -52,6 +53,7 @@ public class MemoryServiceImpl extends ExtendableServiceImpl<Memory, MemoryRepos
         stored.setKeywords(memory.getKeywords());
         stored.setText(memory.getText());
         stored.setPrivateMode(memory.isPrivateMode());
+        stored.setScope(memory.getScope());
         return save(stored);
     }
 
@@ -209,6 +211,32 @@ public class MemoryServiceImpl extends ExtendableServiceImpl<Memory, MemoryRepos
             }
         }
         return words;
+    }
+
+    @Override
+    @CommonTx
+    public void madeIn(ChatMessage message, Collection<Long> ids) throws Exception {
+        for (Long id : ids) {
+            Memory memory = hers(message.getJoi(), id);
+            if (memory != null) {
+                memory.setSourceMessage(message);
+                save(memory);
+            }
+        }
+    }
+
+    @Override
+    @CommonTx
+    public int deleteOf(Joi joi, Collection<ChatMessage> messages) throws Exception {
+        Set<Long> ids = messages.stream().map(ChatMessage::getId).collect(Collectors.toSet());
+        int deleted = 0;
+        for (Memory memory : getRepository().findAll(joi)) {
+            if (memory.getSourceMessage() != null && ids.contains(memory.getSourceMessage().getId())) {
+                delete(memory, false);
+                deleted++;
+            }
+        }
+        return deleted;
     }
 
     @Override

@@ -1,5 +1,6 @@
 package com.github.enerccio.joi.ui.dialogs.joi;
 
+import com.github.enerccio.joi.domain.model.impl.Conversation;
 import com.flowingcode.vaadin.addons.fontawesome.FontAwesome.Solid;
 import com.github.enerccio.joi.domain.chat.turn.TurnControllerEvent.Registration;
 import com.github.enerccio.joi.domain.collections.SummaryType;
@@ -70,6 +71,18 @@ public class JoiSummariesPart implements JoiDialogPart {
     private Div list;
     private Span empty;
     private Joi joi;
+    /** Whose summaries they are, null for the only conversation. */
+    private final Conversation conversation;
+
+    public JoiSummariesPart() {
+        this(null);
+    }
+
+    /** The summaries of one of her conversations. */
+    public JoiSummariesPart(Conversation conversation) {
+        this.conversation = conversation;
+    }
+
     private Registration watching;
     private int shown;
     private final List<SummaryEditor> editors = new ArrayList<>();
@@ -149,7 +162,7 @@ public class JoiSummariesPart implements JoiDialogPart {
             return;
         }
         editors.clear();
-        List<Summary> all = summaryService.findAllOf(joi);
+        List<Summary> all = summaryService.findAllOf(joi, conversation);
         Set<Long> inPrompt = SummaryCoverage.uncovered(all).stream().map(Summary::getId).collect(Collectors.toCollection(HashSet::new));
         list.removeAll();
         // the latest start first, and of the same start the longer one above the shorter ones it covers

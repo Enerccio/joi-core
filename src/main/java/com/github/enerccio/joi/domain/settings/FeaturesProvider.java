@@ -1,5 +1,9 @@
 package com.github.enerccio.joi.domain.settings;
 
+import com.github.enerccio.joi.ui.tabs.CoreTab;
+
+import java.util.Set;
+
 /**
  * Which features of the core the application has. A bean the application on the core registers when it wants something else than Joi: without
  * one, everything is as the defaults here say. The core asks {@link CoreFeatures}. The answers are the same as long as the application runs,
@@ -21,6 +25,11 @@ public interface FeaturesProvider {
      */
     default boolean singleModel() {
         return false;
+    }
+
+    /** The core's tabs the application does not show, such as those it has pages of its own for. */
+    default Set<CoreTab> hiddenTabs() {
+        return Set.of();
     }
 
     /**

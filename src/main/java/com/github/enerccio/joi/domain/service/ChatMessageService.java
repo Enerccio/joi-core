@@ -83,4 +83,7 @@ public interface ChatMessageService extends ExtendableService<ChatMessage, ChatM
      * @return how many were deleted
      */
     int deleteMessages(Joi joi, Collection<Long> ids) throws Exception;
+
+    /** The message and every one after it in its conversation, notes of the system too, oldest first. */
+    List<ChatMessage> findFrom(Joi joi, ChatMessage first) throws Exception;
 }

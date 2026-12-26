@@ -16,7 +16,7 @@ public class CleanupStep extends TurnStepBase {
     @Override
     protected void onStep(TurnController controller) throws Exception {
         boolean partial = Boolean.TRUE.equals(controller.getProperties().get(TurnProperties.PARTIAL));
-        TurnOutcome outcome = partial ? TurnOutcome.FAILED
+        TurnOutcome outcome = partial ? controller.getFailure() == null ? TurnOutcome.STOPPED : TurnOutcome.FAILED
                 : controller.getMessage() != null ? TurnOutcome.COMPLETED
                 : controller.getFailure() != null ? TurnOutcome.FAILED : TurnOutcome.STOPPED;
         controller.getProperties().put(TurnProperties.OUTCOME, outcome);

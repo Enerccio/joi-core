@@ -258,4 +258,7 @@ public interface PersonaAttributes {
     String getDeliveryLostNote();
 
     void setDeliveryLostNote(String deliveryLostNote);
+
+    /** The prompts of the application's own templates ({@link PromptFieldContributor}) that have no attribute here, by the name of the template. */
+    java.util.Map<String, String> getApplicationPrompts();
 }

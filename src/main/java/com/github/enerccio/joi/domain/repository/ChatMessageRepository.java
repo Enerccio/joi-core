@@ -31,6 +31,9 @@ public interface ChatMessageRepository extends ExtendableRepository<ChatMessage>
      */
     List<ChatMessage> findBefore(Joi joi, ChatMessage first, int limit) throws Exception;
 
+    /** The message and every one after it in its conversation, notes of the system too, oldest first. */
+    List<ChatMessage> findFrom(Joi joi, ChatMessage first) throws Exception;
+
     /** When each of the assistants was last talked to (notes of the system are not talking), by her id; one that never was is not in the map. */
     Map<Long, Date> findLastSentAt(Collection<Joi> jois) throws Exception;
 

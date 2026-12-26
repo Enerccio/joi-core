@@ -1,5 +1,6 @@
 package com.github.enerccio.joi.domain.service;
 
+import com.github.enerccio.joi.domain.model.impl.ChatMessage;
 import com.github.enerccio.joi.domain.collections.MemoryImportance;
 import com.github.enerccio.joi.domain.model.impl.Joi;
 import com.github.enerccio.joi.domain.model.impl.Memory;
@@ -84,6 +85,12 @@ public interface MemoryService extends ExtendableService<Memory, MemoryRepositor
 
     /** The same for a conversation of the scope ({@link Memory#seenIn}), null for all her memories. */
     String recalled(Joi joi, String said, int limit, boolean withPrivate, String scope) throws Exception;
+
+    /** Sets the message the memories come from: the turn she wrote them down in was stored. */
+    void madeIn(ChatMessage message, Collection<Long> ids) throws Exception;
+
+    /** Deletes the memories (soft) that come from one of the messages: these are taken back, so she does not remember them. */
+    int deleteOf(Joi joi, Collection<ChatMessage> messages) throws Exception;
 
     /**
      * Deletes her memories (soft); an id that isn't one of hers is skipped.

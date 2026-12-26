@@ -1,5 +1,7 @@
 package com.github.enerccio.joi.domain.persona;
 
+import com.github.enerccio.llm.commons.domain.templates.TemplateData;
+import com.github.enerccio.joi.domain.conversation.ConversationContext;
 import com.github.enerccio.joi.domain.settings.CoreFeatures;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.SmartInitializingSingleton;
@@ -24,6 +26,9 @@ public class PromptFields implements SmartInitializingSingleton {
     @Autowired
     private CoreFeatures features;
 
+    @Autowired
+    private ObjectProvider<ConversationContext> context;
+
     /** Two with one number would change places from start to start, two with one name write over each other: the server does not start with them. */
     @Override
     public void afterSingletonsInstantiated() {
@@ -41,6 +46,12 @@ public class PromptFields implements SmartInitializingSingleton {
     /** All the application uses, by {@link PromptField#order()}: those of privacy mode only when it has one. */
     public List<PromptField> all() {
         return declared().filter(field -> features.privacy() || !PRIVACY.contains(field)).sorted(Comparator.comparingInt(PromptField::order)).toList();
+    }
+
+    /** The data of the field's template: its variables, for the master template with those the application adds ({@link ConversationContext#templateDataClass}). */
+    public Class<? extends TemplateData> dataClass(PromptField field) {
+        ConversationContext conversation = field == JoiPromptField.MASTER_TEMPLATE ? context.getIfAvailable() : null;
+        return conversation == null ? field.dataClass() : conversation.templateDataClass();
     }
 
     private Stream<PromptField> declared() {

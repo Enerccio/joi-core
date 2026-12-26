@@ -1,5 +1,6 @@
 package com.github.enerccio.joi.ui.dialogs;
 
+import com.github.enerccio.joi.domain.conversation.Conversations;
 import com.github.enerccio.joi.domain.model.impl.Joi;
 import com.github.enerccio.joi.domain.persona.Mood;
 import com.github.enerccio.joi.domain.service.PersonaService;
@@ -24,6 +25,9 @@ import org.springframework.beans.factory.annotation.Configurable;
  */
 @Configurable
 public class SystemPromptPreviewDialog extends Dialog {
+
+    @Autowired
+    private Conversations conversations;
 
     @Autowired
     private Localization loc;
@@ -76,15 +80,15 @@ public class SystemPromptPreviewDialog extends Dialog {
     }
 
     private void render() {
-        ChatTemplateData data = new ChatTemplateData();
-        data.setProfile("(" + loc.getValue(J_L.DESC_TEMPLATE_PROFILE) + ")");
-        data.setMemories("(" + loc.getValue(J_L.DESC_TEMPLATE_MEMORIES) + ")");
-        data.setConversations("(" + loc.getValue(J_L.DESC_TEMPLATE_CONVERSATIONS) + ")");
-        data.setBody("(" + loc.getValue(J_L.DESC_TEMPLATE_BODY) + ")");
-        data.setNode("(" + loc.getValue(J_L.DESC_TEMPLATE_NODE) + ")");
-        data.setVoice("(" + loc.getValue(J_L.DESC_TEMPLATE_VOICE) + ")");
-        data.setWeb("(" + loc.getValue(J_L.DESC_TEMPLATE_WEB) + ")");
         try {
+            ChatTemplateData data = joi == null ? new ChatTemplateData() : conversations.templateData(joi, null);
+            data.setProfile("(" + loc.getValue(J_L.DESC_TEMPLATE_PROFILE) + ")");
+            data.setMemories("(" + loc.getValue(J_L.DESC_TEMPLATE_MEMORIES) + ")");
+            data.setConversations("(" + loc.getValue(J_L.DESC_TEMPLATE_CONVERSATIONS) + ")");
+            data.setBody("(" + loc.getValue(J_L.DESC_TEMPLATE_BODY) + ")");
+            data.setNode("(" + loc.getValue(J_L.DESC_TEMPLATE_NODE) + ")");
+            data.setVoice("(" + loc.getValue(J_L.DESC_TEMPLATE_VOICE) + ")");
+            data.setWeb("(" + loc.getValue(J_L.DESC_TEMPLATE_WEB) + ")");
             Mood mood = moodSelect.getValue();
             output.setValue(personaService.renderChatSystemPrompt(joi, template, mood == null ? null : mood.key(), data));
         } catch (Exception e) {

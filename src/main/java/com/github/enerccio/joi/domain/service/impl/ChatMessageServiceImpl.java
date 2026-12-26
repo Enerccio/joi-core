@@ -163,4 +163,10 @@ public class ChatMessageServiceImpl extends ExtendableServiceImpl<ChatMessage, C
         chatImageService.deleteOf(gone);
         return deleted;
     }
+
+    @Override
+    @CommonTxReadOnly
+    public List<ChatMessage> findFrom(Joi joi, ChatMessage first) throws Exception {
+        return getRepository().findFrom(joi, first);
+    }
 }

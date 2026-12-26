@@ -61,7 +61,9 @@ public class MemoryTools implements TurnToolProvider {
         boolean secret = Boolean.TRUE.equals(event.getProperties().get(TurnProperties.PRIVATE));
         boolean local = secret && PrivateModel.is(event.getAi());
         String scope = conversations.memoryScope(joi, event.getInput().conversation());
-        event.setFunctions(event.getFunctions().and(FunctionSet.bind(List.of(remember(joi, secret, scope), recall(joi, local, scope)), this)));
+        List<Long> made = new java.util.concurrent.CopyOnWriteArrayList<>();
+        event.getProperties().put(TurnProperties.MEMORIES_MADE, made);
+        event.setFunctions(event.getFunctions().and(FunctionSet.bind(List.of(remember(joi, secret, scope, made), recall(joi, local, scope)), this)));
         // what she found in her memory stays in her history: she can go on from it in the next turns
         TurnProperties.keep(event.getProperties(), List.of(RECALL));
     }
@@ -71,7 +73,7 @@ public class MemoryTools implements TurnToolProvider {
         return RECALL.equals(function);
     }
 
-    private FunctionDefinition remember(Joi joi, boolean secret, String scope) {
+    private FunctionDefinition remember(Joi joi, boolean secret, String scope, List<Long> made) {
         ObjectNode schema = jackson.createObjectNode();
         schema.put("type", "object");
         ObjectNode properties = schema.putObject("properties");
@@ -96,7 +98,7 @@ public class MemoryTools implements TurnToolProvider {
                     }
                     try {
                         MemoryImportance level = importance(text(arguments, "importance"));
-                        memoryService.remember(joi, null, text, keywords, level, secret, scope);
+                        made.add(memoryService.remember(joi, null, text, keywords, level, secret, scope).getId());
                         continuation.complete("Remembered.");
                     } catch (Exception e) {
                         log.warn("She could not remember: {}", e.getMessage(), e);

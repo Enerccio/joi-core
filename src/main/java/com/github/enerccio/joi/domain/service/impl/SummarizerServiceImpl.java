@@ -1,5 +1,6 @@
 package com.github.enerccio.joi.domain.service.impl;
 
+import com.github.enerccio.joi.domain.service.MemoryService;
 import com.github.enerccio.joi.domain.service.ConversationService;
 import com.github.enerccio.joi.domain.conversation.Conversations;
 import com.github.enerccio.joi.domain.model.impl.Conversation;
@@ -134,6 +135,8 @@ public class SummarizerServiceImpl implements SummarizerService, InitializingBea
     @Autowired
     private Conversations conversations;
     @Autowired
+    private MemoryService memoryService;
+    @Autowired
     private ConversationService conversationService;
 
     private final ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
@@ -141,6 +144,8 @@ public class SummarizerServiceImpl implements SummarizerService, InitializingBea
     private final Map<Long, List<Runnable>> watchers = new ConcurrentHashMap<>();
     /** Per assistant: a job of the queue and a summary her turn makes never write side by side. */
     private final Map<Long, ReentrantLock> locks = new ConcurrentHashMap<>();
+    /** How often messages of an assistant were taken back, by her id; the monitor of the taking back and of storing a summary. */
+    private final Map<Long, Integer> takenBack = new java.util.HashMap<>();
     private ScheduledExecutorService ticks;
     private Registration observer;
 
@@ -334,6 +339,39 @@ public class SummarizerServiceImpl implements SummarizerService, InitializingBea
             work.run();
         } catch (Throwable t) {
             log.error("A summary job could not run", t);
+        }
+    }
+
+    @Override
+    public List<ChatMessage> takeBack(Joi joi, ChatMessage first) throws Exception {
+        if (chatService.busy(joi, first.getConversation())) {
+            throw new IllegalStateException("She is answering in this conversation");
+        }
+        synchronized (takenBack) {
+            takenBack.merge(joi.getId(), 1, Integer::sum);
+            List<ChatMessage> gone = chatMessageService.findFrom(joi, first);
+            for (Summary summary : summaryService.findAllOf(joi, first.getConversation())) {
+                if (summary.getCoverTo().after(first.getSentAt())) {
+                    summaryService.delete(summary, false);
+                }
+            }
+            memoryService.deleteOf(joi, gone);
+            chatMessageService.deleteMessages(joi, gone.stream().map(ChatMessage::getId).toList());
+            changed(joi.getId());
+            if (!gone.isEmpty()) {
+                chatService.takenBack(first);
+            }
+            return gone;
+        }
+    }
+
+    /** Stores a summary unless messages of hers were taken back since the work on it began: it may tell of them. */
+    private Summary store(Joi joi, Summary summary, int began) throws Exception {
+        synchronized (takenBack) {
+            if (takenBack.getOrDefault(joi.getId(), 0) != began) {
+                throw new IllegalStateException("Messages were taken back while the summary was written");
+            }
+            return summaryService.save(summary);
         }
     }
 
@@ -608,6 +646,10 @@ public class SummarizerServiceImpl implements SummarizerService, InitializingBea
 
     /** Writes the summaries of the job; null when it is not due any more. */
     private Made make(Joi joi, Conversation conversation, SummaryPlan.Job job) throws Exception {
+        int began;
+        synchronized (takenBack) {
+            began = takenBack.getOrDefault(joi.getId(), 0);
+        }
         Config config = config(joi);
         State state = state(joi, conversation, config);
         if (job.kind() != Kind.MANUAL && job.kind() != Kind.CONTEXT) {
@@ -627,7 +669,7 @@ public class SummarizerServiceImpl implements SummarizerService, InitializingBea
             throw new IllegalStateException("There is no model to write the summary");
         }
         InferenceService service = inferenceServices.forAIOrThrow(ai);
-        Work work = new Work(joi, conversation, ai, service, config, state);
+        Work work = new Work(joi, conversation, ai, service, config, state, began);
         List<Summary> told;
         // its own cache key, so a summary does not take the cache of her conversation
         try (InferenceSession _ = JoiInference.open(JoiInference.SUMMARIZE, joi, ai)) {
@@ -679,7 +721,11 @@ public class SummarizerServiceImpl implements SummarizerService, InitializingBea
                         Made written = make(stored, conversation, job);
                         List<String> events = new ArrayList<>();
                         for (Summary summary : written == null ? List.<Summary>of() : written.summaries()) {
-                            events.add(eventText(stored, conversation, written.config(), summary));
+                            String event = eventText(stored, conversation, written.config(), summary);
+                            // an application may tell her nothing: the summary is in her prompt anyway
+                            if (StringUtils.isNotBlank(event)) {
+                                events.add(event);
+                            }
                         }
                         made.complete(events);
                     } finally {
@@ -708,6 +754,8 @@ public class SummarizerServiceImpl implements SummarizerService, InitializingBea
         private final Joi joi;
         /** Null for the only one. */
         private final Conversation conversation;
+        /** How often messages of hers had been taken back when the work began. */
+        private final int began;
         private final AI ai;
         private final InferenceService service;
         private final Config config;
@@ -717,7 +765,8 @@ public class SummarizerServiceImpl implements SummarizerService, InitializingBea
         private AI privateAi;
         private boolean privateLooked;
 
-        Work(Joi joi, Conversation conversation, AI ai, InferenceService service, Config config, State state) {
+        Work(Joi joi, Conversation conversation, AI ai, InferenceService service, Config config, State state, int began) {
+            this.began = began;
             this.joi = joi;
             this.conversation = conversation;
             this.ai = ai;
@@ -946,7 +995,7 @@ public class SummarizerServiceImpl implements SummarizerService, InitializingBea
                 only.setCoverFrom(Date.from(day.from()));
                 only.setCoverTo(Date.from(day.to()));
                 only.setPartial(false);
-                Summary whole = summaryService.save(only);
+                Summary whole = store(joi, only, began);
                 // a part that was only just made is news to her; one she was told about already is not
                 return made.isEmpty() ? List.of() : List.of(whole);
             }
@@ -1002,7 +1051,7 @@ public class SummarizerServiceImpl implements SummarizerService, InitializingBea
                 summary.setModelUsed(only.getModelUsed());
                 summary.setFullSummary(only.getFullSummary());
                 summary.setFullModelUsed(only.getFullModelUsed());
-                summaryService.save(summary);
+                store(joi, summary, began);
                 return List.of();
             }
             PeriodData sourceData = new PeriodData(sources, period);
@@ -1088,7 +1137,7 @@ public class SummarizerServiceImpl implements SummarizerService, InitializingBea
             summary.setReasoning(StringUtils.defaultIfBlank(result.reasoning(), null));
             summary.setSummaryTokens(result.completionTokens());
             summary.setModelUsed(ai.getName());
-            return summaryService.save(summary);
+            return store(joi, summary, began);
         }
     }
 
@@ -1146,6 +1195,10 @@ public class SummarizerServiceImpl implements SummarizerService, InitializingBea
     /** She is told what was summarized, in one event. */
     private void tell(Joi joi, Conversation conversation, Config config, Summary summary) {
         try {
+            String event = eventText(joi, conversation, config, summary);
+            if (StringUtils.isBlank(event)) {
+                return;
+            }
             JsonObject payload = new JsonObject();
             payload.addProperty("summary", summary.getUuid());
             payload.addProperty("type", summary.getSummaryType().name().toLowerCase());
@@ -1153,7 +1206,7 @@ public class SummarizerServiceImpl implements SummarizerService, InitializingBea
             if (conversation != null) {
                 payload.addProperty("conversation", conversation.getUuid());
             }
-            eventSinks.report(new NewEvent(joi, JoiEvents.SUMMARY_CREATED, AppClock.now(), eventText(joi, conversation, config, summary), payload));
+            eventSinks.report(new NewEvent(joi, JoiEvents.SUMMARY_CREATED, AppClock.now(), event, payload));
         } catch (Exception e) {
             log.warn("She was not told that the summary {} was made: {}", summary.getUuid(), e.getMessage(), e);
         }

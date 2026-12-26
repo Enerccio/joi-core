@@ -177,6 +177,10 @@ public class Joi extends ExtendableEntity implements PersonaAttributes {
     @Transient
     private List<PersonalitySetting> personalities = new ArrayList<>();
 
+    @ExtendedAttribute(inject = true, injectPrefix = "applicationPrompts")
+    @Transient
+    private java.util.Map<String, String> applicationPrompts = new java.util.LinkedHashMap<>();
+
     @ExtendedAttribute(inject = true, injectPrefix = "moods")
     @Transient
     private List<MoodSetting> moods = new ArrayList<>();
@@ -1050,5 +1054,13 @@ public class Joi extends ExtendableEntity implements PersonaAttributes {
     @Override
     public void setExtensionEvent(String extensionEvent) {
         this.extensionEvent = extensionEvent;
+    }
+
+    @Override
+    public java.util.Map<String, String> getApplicationPrompts() {
+        if (applicationPrompts == null) {
+            applicationPrompts = new java.util.LinkedHashMap<>();
+        }
+        return applicationPrompts;
     }
 }

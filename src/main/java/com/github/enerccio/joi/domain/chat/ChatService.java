@@ -162,6 +162,10 @@ public interface ChatService {
         default void logged(ChatMessage message) {
         }
 
+        /** The message and all after it in the conversation were taken back ({@code SummarizerService.takeBack}). */
+        default void takenBack(ChatMessage first) {
+        }
+
         /** The message got its clip: her reply spoken, see {@code ChatMessage.clipResourceId}. */
         default void voiced(ChatMessage message) {
         }
@@ -186,11 +190,25 @@ public interface ChatService {
     /** Tells the watchers of the assistant's conversation that the message got its clip. */
     void voiced(ChatMessage message);
 
+    /** Tells the watchers of the conversation that the message and all after it were taken back. */
+    void takenBack(ChatMessage first);
+
     /** Watches the assistant's conversation, see {@link Feed}. Remove it when its owner goes away. */
     Registration watch(Joi joi, Feed feed);
 
     /** The same of one of her conversations, null for the only one. */
     Registration watch(Joi joi, Conversation conversation, Feed feed);
+
+    /**
+     * Stops the turns that run or wait in the conversation (null for the only one). What she had already shown of a reply is kept: it is
+     * stored as her reply, with the functions she called. A turn that has shown nothing stores nothing, and ends as one that was cancelled.
+     *
+     * @return how many turns were stopped
+     */
+    int stop(Joi joi, Conversation conversation);
+
+    /** Whether a turn of the conversation (null for the only one) runs or waits. */
+    boolean busy(Joi joi, Conversation conversation);
 
     /**
      * Runs the action when no turn of the assistant runs or waits any more, at once when there is none: the way to do

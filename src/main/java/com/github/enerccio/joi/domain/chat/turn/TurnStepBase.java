@@ -27,7 +27,7 @@ public abstract class TurnStepBase implements TurnStep {
     @Override
     public void step(TurnController controller) throws Exception {
         try (InRequestScope _ = new InRequestScope(controller.getRequestAttributes())) {
-            if (controller.getCancellationToken().isCancelled() && getType() != TurnStepType.CLEANUP) {
+            if (abandoned(controller) && getType() != TurnStepType.CLEANUP) {
                 controller.jumpTo(TurnStepType.CLEANUP);
                 return;
             }
@@ -52,7 +52,7 @@ public abstract class TurnStepBase implements TurnStep {
 
     private <T> void processNext(TurnController controller, Iterator<T> iterator, AsyncItemProcessor<T> processor,
                                  TurnController.FromEventCallback onComplete) throws Exception {
-        if (controller.getCancellationToken().isCancelled()) {
+        if (abandoned(controller)) {
             controller.jumpTo(TurnStepType.CLEANUP);
             return;
         }
@@ -66,5 +66,10 @@ public abstract class TurnStepBase implements TurnStep {
     @FunctionalInterface
     public interface AsyncItemProcessor<T> {
         void process(T item, TurnController.FromEventCallback next) throws Exception;
+    }
+
+    /** Whether the turn is stopped, and nothing of it is being kept: a stopped turn whose shown words are stored ({@link TurnProperties#PARTIAL}) runs on. */
+    private static boolean abandoned(TurnController controller) {
+        return controller.getCancellationToken().isCancelled() && !Boolean.TRUE.equals(controller.getProperties().get(TurnProperties.PARTIAL));
     }
 }

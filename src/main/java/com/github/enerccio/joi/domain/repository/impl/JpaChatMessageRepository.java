@@ -59,6 +59,13 @@ public class JpaChatMessageRepository extends JpaExtendableRepository<ChatMessag
     }
 
     @Override
+    public List<ChatMessage> findFrom(Joi joi, ChatMessage first) throws Exception {
+        return with(entityManager.createQuery("SELECT m FROM ChatMessage m WHERE m.deleted = false AND m.joi = :joi" + in(first.getConversation())
+                        + " AND (m.sentAt > :sentAt OR (m.sentAt = :sentAt AND m.id >= :id)) ORDER BY m.sentAt ASC, m.id ASC", ChatMessage.class), first.getConversation())
+                .setParameter("joi", joi).setParameter("sentAt", first.getSentAt()).setParameter("id", first.getId()).getResultList();
+    }
+
+    @Override
     public Map<Long, Date> findLastSentAt(Collection<Joi> jois) throws Exception {
         Map<Long, Date> last = new HashMap<>();
         List<Long> ids = jois.stream().map(Joi::getId).filter(java.util.Objects::nonNull).toList();

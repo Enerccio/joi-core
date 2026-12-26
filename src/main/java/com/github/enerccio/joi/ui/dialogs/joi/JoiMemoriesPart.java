@@ -60,6 +60,18 @@ public class JoiMemoriesPart implements JoiDialogPart {
 
     private final DateFormat format = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT);
     private Joi joi;
+    /** Of which scope the memories are, null for all of hers. */
+    private final String scope;
+
+    public JoiMemoriesPart() {
+        this(null);
+    }
+
+    /** What the conversations of the scope recall ({@link Memory#seenIn}); a memory added here is of the scope. */
+    public JoiMemoriesPart(String scope) {
+        this.scope = scope;
+    }
+
     private Grid<Memory> grid;
     private GridListDataView<Memory> dataView;
     private GridMultiSelectionModel<Memory> selection;
@@ -133,7 +145,7 @@ public class JoiMemoriesPart implements JoiDialogPart {
         editors.clear();
         anchor = null;
         if (joi.getId() != null) {
-            memories.addAll(memoryService.findAll(joi));
+            memoryService.findAll(joi).stream().filter(memory -> memory.seenIn(scope)).forEach(memories::add);
         }
         grid.deselectAll();
         dataView.refreshAll();
@@ -243,7 +255,19 @@ public class JoiMemoriesPart implements JoiDialogPart {
 
             secret.setVisible(features.privacy());
 
-            HorizontalLayout top = new HorizontalLayout(name, type, secret);
+            // made in one conversation: the user can let every conversation of hers recall it
+            String made = memory.getScope();
+            Checkbox everywhere = new Checkbox(loc.getValue(J_L.LABEL_MEMORY_EVERYWHERE), made == null);
+            everywhere.setHelperText(loc.getValue(J_L.HELP_MEMORY_EVERYWHERE));
+            everywhere.addValueChangeListener(e -> {
+                if (e.isFromClient()) {
+                    memory.setScope(e.getValue() ? null : made != null ? made : scope);
+                    store(memory);
+                }
+            });
+            everywhere.setVisible(made != null || scope != null);
+
+            HorizontalLayout top = new HorizontalLayout(name, type, everywhere, secret);
             top.setAlignItems(FlexComponent.Alignment.BASELINE);
             top.setWidthFull();
             top.setFlexGrow(1, name);
@@ -274,6 +298,10 @@ public class JoiMemoriesPart implements JoiDialogPart {
     private void add() {
         try {
             Memory memory = memoryService.create(joi);
+            if (scope != null) {
+                memory.setScope(scope);
+                memory = memoryService.update(joi, memory);
+            }
             memories.addFirst(memory);
             dataView.refreshAll();
             grid.setDetailsVisible(memory, true);

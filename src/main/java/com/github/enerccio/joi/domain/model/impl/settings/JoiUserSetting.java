@@ -184,6 +184,10 @@ public class JoiUserSetting extends BaseUserSetting implements PersonaAttributes
     private List<PersonalitySetting> personalities = new ArrayList<>();
 
     /** The user's changes of the built-in moods and their own ones, by key. */
+    @ExtendedAttribute(inject = true, injectPrefix = "applicationPrompts")
+    @Transient
+    private java.util.Map<String, String> applicationPrompts = new java.util.LinkedHashMap<>();
+
     @ExtendedAttribute(inject = true, injectPrefix = "moods")
     @Transient
     private List<MoodSetting> moods = new ArrayList<>();
@@ -851,5 +855,13 @@ public class JoiUserSetting extends BaseUserSetting implements PersonaAttributes
     @Override
     public void setExtensionEvent(String extensionEvent) {
         this.extensionEvent = extensionEvent;
+    }
+
+    @Override
+    public java.util.Map<String, String> getApplicationPrompts() {
+        if (applicationPrompts == null) {
+            applicationPrompts = new java.util.LinkedHashMap<>();
+        }
+        return applicationPrompts;
     }
 }

@@ -266,4 +266,83 @@ class ConversationsTest extends PlatformTestBase {
         Joi nora = joiService.save(other);
         assertThatThrownBy(() -> chatService.chat(nora, new TurnInput("Hello", null, false, false).in(alex), null)).isInstanceOf(IllegalArgumentException.class);
     }
+
+    @Test
+    void whatIsTakenBackIsForgotten() throws Exception {
+        say(alex, "I keep bees", "Bees, really?");
+        ChatMessage boat = say(alex, "I bought a boat", "Congratulations!");
+        llm.enqueue(MockLLMResponse.text("").andToolCall("remember", "{\"text\":\"The boat is called Rosa\",\"keywords\":\"boat\"}"));
+        ChatMessage name = say(alex, "She is called Rosa", "Lovely");
+        assertThat(memoryService.findAll(joi)).singleElement().satisfies(memory -> assertThat(memory.getSourceMessage().getId()).isEqualTo(name.getId()));
+        say(sam, "I sail", "Where to?");
+        llm.enqueue(MockLLMResponse.text("Alex keeps bees and bought a boat."));
+        summarizerService.summarize(joi, boat);
+        await(() -> !summaryService.findAllOf(joi, alex).isEmpty());
+        await(() -> summarizerService.jobs(joi).isEmpty());
+
+        assertThat(summarizerService.takeBack(joi, boat)).extracting(ChatMessage::getInput).containsExactly("I bought a boat", "She is called Rosa");
+
+        assertThat(memoryService.findAll(joi)).isEmpty();
+        assertThat(summaryService.findAllOf(joi, alex)).isEmpty();
+        say(alex, "Good evening", "Hello again");
+        assertThat(last().getPromptText()).contains("I keep bees", "Good evening").doesNotContain("boat", "Rosa");
+        assertThat(chatMessageService.findLatest(joi, sam, 5)).hasSize(1);
+    }
+
+    @Test
+    void aStoppedReplyKeepsWhatWasShown() throws Exception {
+        java.util.concurrent.CountDownLatch shown = new java.util.concurrent.CountDownLatch(1);
+        llm.enqueue(MockLLMResponse.split("Once upon a time there was a very long story that never came to its end", 8).chunkDelay(java.time.Duration.ofMillis(150)));
+        var turn = chatService.chat(joi, new TurnInput("Tell me a story", null, false, false).in(alex), new ChatService.Listener() {
+            @Override
+            public void onText(String delta) {
+                shown.countDown();
+            }
+        });
+        assertThat(shown.await(20, TimeUnit.SECONDS)).isTrue();
+        assertThat(chatService.busy(joi, alex)).isTrue();
+        assertThat(chatService.busy(joi, sam)).isFalse();
+        assertThatThrownBy(() -> summarizerService.takeBack(joi, new ChatMessage() {{
+            setJoi(joi);
+            setConversation(alex);
+        }})).isInstanceOf(IllegalStateException.class);
+        assertThat(chatService.stop(joi, sam)).isZero();
+        assertThat(chatService.stop(joi, alex)).isEqualTo(1);
+
+        ChatMessage kept = turn.get(20, TimeUnit.SECONDS).message();
+        assertThat(kept.getInput()).isEqualTo("Tell me a story");
+        assertThat(kept.getResponse()).startsWith("Once").doesNotContain("its end");
+        assertThat(chatMessageService.findLatest(joi, alex, 5)).hasSize(1);
+        await(() -> !chatService.busy(joi, alex));
+    }
+
+    @Test
+    void aReplyStoppedJustAsItEndedIsKept() throws Exception {
+        for (int i = 0; i < 10; i++) {
+            java.util.concurrent.CountDownLatch shown = new java.util.concurrent.CountDownLatch(1);
+            llm.enqueue(MockLLMResponse.text("All of it at once"));
+            var turn = chatService.chat(joi, new TurnInput("Say it " + i, null, false, false).in(alex), new ChatService.Listener() {
+                @Override
+                public void onText(String delta) {
+                    shown.countDown();
+                }
+            });
+            assertThat(shown.await(20, TimeUnit.SECONDS)).isTrue();
+            chatService.stop(joi, alex);
+            assertThat(turn.get(20, TimeUnit.SECONDS).message().getResponse()).isEqualTo("All of it at once");
+            assertThat(chatMessageService.findLatest(joi, alex, 50)).hasSize(i + 1);
+        }
+    }
+
+    @Test
+    void aTurnStoppedBeforeItShowedAnythingStoresNothing() throws Exception {
+        java.util.concurrent.CountDownLatch gate = new java.util.concurrent.CountDownLatch(1);
+        llm.enqueue(MockLLMResponse.text("Too late").waitFor(gate));
+        var turn = chatService.chat(joi, new TurnInput("Hello", null, false, false).in(alex), null);
+        await(() -> !llm.getCompletionRequests().isEmpty());
+        chatService.stop(joi, alex);
+        assertThatThrownBy(() -> turn.get(20, TimeUnit.SECONDS)).isInstanceOf(java.util.concurrent.CancellationException.class);
+        gate.countDown();
+        assertThat(chatMessageService.findLatest(joi, alex, 5)).isEmpty();
+    }
 }

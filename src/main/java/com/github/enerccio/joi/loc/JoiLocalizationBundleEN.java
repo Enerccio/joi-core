@@ -105,6 +105,8 @@ public class JoiLocalizationBundleEN extends TextBundleBase<J_L> {
         setValue(J_L.LABEL_PRIVATE_MODEL, "Private (runs on my own network)");
         setValue(J_L.HELP_MEMORY_PRIVATE, "Recalled only into prompts for a private model (one on your own network). On by default for a memory written in privacy mode.");
         setValue(J_L.LABEL_MEMORY_PRIVATE, "Private");
+        setValue(J_L.HELP_MEMORY_EVERYWHERE, "Otherwise only in conversations with the one it was made with.");
+        setValue(J_L.LABEL_MEMORY_EVERYWHERE, "Recalled in every conversation");
         setValue(J_L.HELP_SUMMARY_FULL_TEXT, "What a private model reads: everything, the private parts too. Leave it empty when nothing in the summary is private.");
         setValue(J_L.HELP_SUMMARY_PUBLIC_TEXT, "What an external model reads: the private parts are left out, with notes that privacy mode was turned on and off in their place.");
         setValue(J_L.LABEL_SUMMARY_FULL_BY, "full text by");

@@ -1,5 +1,6 @@
 package com.github.enerccio.joi.domain.settings;
 
+import com.github.enerccio.joi.ui.tabs.CoreTab;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 
@@ -24,6 +25,11 @@ public class CoreFeatures {
     /** See {@link FeaturesProvider#singleModel()}. */
     public boolean singleModel() {
         return features().singleModel();
+    }
+
+    /** Whether the application shows the tab, see {@link FeaturesProvider#hiddenTabs()}. */
+    public boolean shows(CoreTab tab) {
+        return !features().hiddenTabs().contains(tab);
     }
 
     /** See {@link FeaturesProvider#keepsSentMessages()}. */

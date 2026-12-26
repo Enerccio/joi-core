@@ -1,5 +1,6 @@
 package com.github.enerccio.joi.domain.chat.turn.impl;
 
+import com.github.enerccio.joi.domain.service.MemoryService;
 import com.github.enerccio.joi.domain.settings.CoreFeatures;
 import com.github.enerccio.joi.domain.chat.ToolUsage;
 import com.github.enerccio.joi.domain.chat.turn.TurnController;
@@ -43,6 +44,8 @@ public class StoreStep extends TurnStepBase {
     private ChatImageService chatImageService;
     @Autowired
     private CoreFeatures features;
+    @Autowired
+    private MemoryService memoryService;
 
     @Override
     protected void onStep(TurnController controller) throws Exception {
@@ -100,6 +103,13 @@ public class StoreStep extends TurnStepBase {
                     chatImageService.attach(message, message.toolImageUuids());
                 } catch (Exception e) {
                     log.warn("The pictures of her tools could not be linked to her message", e);
+                }
+            }
+            if (controller.getProperties().get(TurnProperties.MEMORIES_MADE) instanceof List<?> made && !made.isEmpty()) {
+                try {
+                    memoryService.madeIn(message, made.stream().map(Long.class::cast).toList());
+                } catch (Exception e) {
+                    log.warn("The memories of a turn could not be linked to its message", e);
                 }
             }
             messagePromptService.store(message, promptText(controller.getFunctions().getDefinitions(), controller.getPayload()));

@@ -68,7 +68,7 @@ public class PrepareStep extends TurnStepBase {
             controller.setMood(chatService.todaysMood(joi));
 
             Conversation conversation = controller.getInput().conversation();
-            ChatTemplateData data = conversations.named(new ChatTemplateData(), joi, conversation);
+            ChatTemplateData data = conversations.named(conversations.templateData(joi, conversation), joi, conversation);
             data.setProfile(conversations.profile(joi, conversation));
             data.setNode(StringUtils.defaultIfBlank(controller.getInput().node(), null));
             // she is in the profile of the node that talks to her; when it is another one than her last turn was in, she is told

@@ -67,6 +67,16 @@ public interface SummarizerService {
      */
     void summarize(Joi joi, ChatMessage last) throws Exception;
 
+    /**
+     * Takes back the message and everything after it in its conversation: the messages are deleted (soft), and with them the summaries that
+     * reach into their time and the memories she wrote down in them, so that she does not remember any of it. The messages before, which a
+     * deleted summary covered, are in her prompt again. A summary that is being written meanwhile is not kept. Not while a turn of the
+     * conversation runs ({@code ChatService.busy}).
+     *
+     * @return the messages that were deleted, oldest first
+     */
+    List<ChatMessage> takeBack(Joi joi, ChatMessage first) throws Exception;
+
     /** Looks at the assistant now, all her conversations, and queues what is due, as the minute tick does. */
     void check(Joi joi);
 

@@ -70,7 +70,7 @@ public class JoiTemplatesPart implements JoiDialogPart {
         layout.setWidthFull();
         for (PromptField field : promptFields.all()) {
             TextAreaPopoverComponent area = PromptAreas.create(loc, loc.getValue(field.label()),
-                    PromptAreas.TEMPLATE_HEIGHT, field.dataClass(), null);
+                    PromptAreas.TEMPLATE_HEIGHT, promptFields.dataClass(field), null);
             area.addValueChangeListener(e -> {
                 if (!loading) {
                     save(field);
@@ -102,7 +102,7 @@ public class JoiTemplatesPart implements JoiDialogPart {
                 TextAreaPopoverComponent area = entry.getValue();
                 area.setValue(StringUtils.defaultString(field.of(joi)));
                 // what an empty one stands for: the user's, else the built-in one
-                PromptAreas.showDefault(loc, area, field.dataClass(), personaService.resolve(field));
+                PromptAreas.showDefault(loc, area, promptFields.dataClass(field), personaService.resolve(field));
             }
         } finally {
             loading = false;
@@ -114,7 +114,7 @@ public class JoiTemplatesPart implements JoiDialogPart {
         try {
             if (StringUtils.isNotBlank(area.getValue())) {
                 TemplateService.ValidationResult result = templateService.isValidTemplate(area.getValue(), field.templateName(),
-                        field.dataClass());
+                        promptFields.dataClass(field));
                 if (!result.isValid()) {
                     Notification.error(loc.getValue(J_L.MSG_TEMPLATE_INVALID).formatted(result.errorMessage()));
                     return;

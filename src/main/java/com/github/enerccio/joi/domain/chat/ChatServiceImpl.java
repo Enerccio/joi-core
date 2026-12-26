@@ -196,6 +196,11 @@ public class ChatServiceImpl implements ChatService, InitializingBean, Disposabl
         tell(Place.of(message.getJoi(), message.getConversation()), feed -> feed.voiced(message));
     }
 
+    @Override
+    public void takenBack(ChatMessage first) {
+        tell(Place.of(first.getJoi(), first.getConversation()), feed -> feed.takenBack(first));
+    }
+
     private void tell(Place place, java.util.function.Consumer<Feed> what) {
         for (Feed feed : feeds.getOrDefault(place, List.of())) {
             try {
@@ -297,6 +302,25 @@ public class ChatServiceImpl implements ChatService, InitializingBean, Disposabl
                     + "(hers in her About tab, or yours in User Settings when hers is empty) takes images. Mark one Multimodal in the Models tab.");
         }
         return chatImageService.check(images);
+    }
+
+    @Override
+    public int stop(Joi joi, Conversation conversation) {
+        Place place = Place.of(joi, conversation);
+        int stopped = 0;
+        for (TurnEngine engine : running) {
+            if (engine.place.equals(place)) {
+                engine.stopKeeping();
+                stopped++;
+            }
+        }
+        return stopped;
+    }
+
+    @Override
+    public boolean busy(Joi joi, Conversation conversation) {
+        Place place = Place.of(joi, conversation);
+        return running.stream().anyMatch(engine -> engine.place.equals(place));
     }
 
     @Override
@@ -586,6 +610,11 @@ public class ChatServiceImpl implements ChatService, InitializingBean, Disposabl
         private volatile ChatMessage message;
         /** A failed turn is stored once, as far as it got ({@link #keepWhatHappened}). */
         private final AtomicBoolean partialTried = new AtomicBoolean();
+        /** What the round that runs has shown so far, kept when the user stops the turn; its reply and thinking replace it when it ends. */
+        private final StringBuffer roundText = new StringBuffer();
+        private final StringBuffer roundReasoning = new StringBuffer();
+        /** Stopped by {@link ChatService#stop}: what was shown is stored. */
+        private volatile boolean keepShown;
         private volatile long promptTokens;
         private volatile long completionTokens;
         private volatile long textMs = -1;
@@ -626,12 +655,14 @@ public class ChatServiceImpl implements ChatService, InitializingBean, Disposabl
 
             @Override
             public void onReasoning(String delta) throws Exception {
+                roundReasoning.append(delta);
                 tell(place, feed -> feed.reasoning(runId, delta));
                 inner.onReasoning(delta);
             }
 
             @Override
             public void onText(String delta) throws Exception {
+                roundText.append(delta);
                 tell(place, feed -> feed.text(runId, delta));
                 inner.onText(delta);
             }
@@ -676,15 +707,15 @@ public class ChatServiceImpl implements ChatService, InitializingBean, Disposabl
             executor.execute(() -> {
                 try (InRequestScope _ = new InRequestScope(requestAttributes); TurnJob.Left _ = job.enter()) {
                     TurnStepType type = current;
+                    if (type != null && abandoned() && type != TurnStepType.CLEANUP) {
+                        current = type = TurnStepType.CLEANUP;
+                    }
                     if (type == TurnStepType.CLEANUP && keepWhatHappened()) {
                         current = type = TurnStepType.STORE;
                     }
                     if (type == null) {
                         finish();
                         return;
-                    }
-                    if (token.isCancelled() && type != TurnStepType.CLEANUP) {
-                        current = type = TurnStepType.CLEANUP;
                     }
                     try {
                         steps.get(type).step(this);
@@ -701,12 +732,40 @@ public class ChatServiceImpl implements ChatService, InitializingBean, Disposabl
          * A turn that is stopped, or failed before it did anything, stores nothing.
          */
         private boolean keepWhatHappened() {
+            if (keepShown && message == null && token.isCancelled() && !partialTried.get()) {
+                String shown = roundText.toString().strip();
+                if (!shown.isEmpty() || !roundReasoning.isEmpty() && StringUtils.isNotBlank(reply)) {
+                    String before = reply;
+                    String thought = roundReasoning.toString().strip();
+                    if (!thought.isEmpty()) {
+                        reasoning = StringUtils.isBlank(reasoning) ? thought : reasoning + "\n\n" + thought;
+                    }
+                    reply = StringUtils.isBlank(before) ? shown : shown.isEmpty() ? before : before + "\n\n" + shown;
+                }
+                if (StringUtils.isBlank(reply) && toolUsages.isEmpty()) {
+                    return false;
+                }
+                partialTried.set(true);
+                textMs = millisSinceStart();
+                properties.put(TurnProperties.PARTIAL, true);
+                return true;
+            }
             if (failure == null || message != null || token.isCancelled()
                     || StringUtils.isBlank(reply) && toolUsages.isEmpty() || !partialTried.compareAndSet(false, true)) {
                 return false;
             }
             properties.put(TurnProperties.PARTIAL, true);
             return true;
+        }
+
+        /** A stopped turn whose shown words are being stored goes on to its end; any other that is stopped goes to the cleanup. */
+        private boolean abandoned() {
+            return token.isCancelled() && !Boolean.TRUE.equals(properties.get(TurnProperties.PARTIAL));
+        }
+
+        private void stopKeeping() {
+            keepShown = true;
+            token.cancel();
         }
 
         /** Something failed outside a step's own handling: the cleanup, or the end when it was the cleanup. */
@@ -727,7 +786,7 @@ public class ChatServiceImpl implements ChatService, InitializingBean, Disposabl
             }
             boolean partial = Boolean.TRUE.equals(properties.get(TurnProperties.PARTIAL));
             try {
-                job.finish(partial ? JobStatus.FAILED : message != null ? JobStatus.COMPLETED : failure != null ? JobStatus.FAILED : JobStatus.CANCELLED);
+                job.finish(partial ? failure == null ? JobStatus.CANCELLED : JobStatus.FAILED : message != null ? JobStatus.COMPLETED : failure != null ? JobStatus.FAILED : JobStatus.CANCELLED);
                 running.remove(this);
                 if (partial && failure != null) {
                     noteFailure();
@@ -780,7 +839,7 @@ public class ChatServiceImpl implements ChatService, InitializingBean, Disposabl
                 public void next() {
                     executor.execute(() -> {
                         try (InRequestScope _ = new InRequestScope(requestAttributes); TurnJob.Left _ = job.enter()) {
-                            if (token.isCancelled() && !event.isTerminal() || !iterator.hasNext() || view.terminated) {
+                            if (abandoned() && !event.isTerminal() || !iterator.hasNext() || view.terminated) {
                                 terminate();
                                 return;
                             }
@@ -823,7 +882,7 @@ public class ChatServiceImpl implements ChatService, InitializingBean, Disposabl
 
         /** Goes on after the event; a turn stopped meanwhile goes to the cleanup instead (except after the last event). */
         private void invokeContinuation(TurnEvents event, FromEventCallback continuation) {
-            if (token.isCancelled() && !event.isTerminal() && current != TurnStepType.CLEANUP) {
+            if (abandoned() && !event.isTerminal() && current != TurnStepType.CLEANUP) {
                 jumpTo(TurnStepType.CLEANUP);
                 return;
             }
@@ -926,6 +985,8 @@ public class ChatServiceImpl implements ChatService, InitializingBean, Disposabl
         @Override
         public void setReply(String reply) {
             this.reply = StringUtils.defaultString(reply);
+            roundText.setLength(0);
+            roundReasoning.setLength(0);
         }
 
         @Override
