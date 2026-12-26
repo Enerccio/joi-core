@@ -23,12 +23,15 @@ The config (JSON) names the files and what to change; everything but the files h
     presetExpressions, customExpressions  {expression: [keys of the face mesh]} (else the moods are found by name)
     pruneShapeKeys keep only the keys expressions use and the toggles (true)
 
+Meshes with a negative scale get it applied, since VRM 1.0 allows none.
+
 What is left out is the user's choice (removeMeshes, dropShapeKeys, bakeShapeKeys); nothing is filtered on its own.
 
 What it does not carry over: the Poiyomi look (only the color, normal and emission textures go into MToon), PhysBones,
 VRCFury, contacts, particles and animator states. Spring bones are not made here: Joi writes them into the VRM
 afterwards (SpringBones, guessed from the bones' names and changed by the user).
 """
+import importlib
 import json
 import re
 import sys
@@ -36,6 +39,7 @@ import traceback
 
 import addon_utils
 import bpy
+from mathutils import Matrix
 
 ADDON = "bl_ext.blender_org.vrm"
 
@@ -186,6 +190,59 @@ def clean_shape_keys(cfg):
                 removed += 1
         if removed:
             log("dropped", removed, "shape keys of", obj.name)
+
+
+def apply_negative_scales():
+    """
+    Mirrored meshes (a part modelled on one side and scaled by -1 for the other) get their scale into the mesh: VRM 1.0 allows no
+    negative scale. The faces are turned round again, since the mirror turns them inside out, and what hangs on the mesh stays in place.
+    """
+    for obj in bpy.data.objects:
+        if obj.type != "MESH" or min(obj.scale) >= 0:
+            continue
+        scale = Matrix.Diagonal(obj.scale).to_4x4()
+        mirrored = scale.determinant() < 0
+        if obj.data.users > 1:
+            obj.data = obj.data.copy()
+        mesh = obj.data
+        # the shading normals of the FBX by face and vertex (turning a face round changes the order of its corners): the transform bends them
+        normals = None
+        if mesh.has_custom_normals:
+            turn = scale.to_3x3().inverted_safe().transposed()
+            corners = mesh.corner_normals
+            normals = [{mesh.loops[i].vertex_index: (turn @ corners[i].vector).normalized() for i in p.loop_indices} for p in mesh.polygons]
+        mesh.transform(scale, shape_keys=True)
+        if mirrored:
+            mesh.flip_normals()
+        if normals is not None:
+            custom = [None] * len(mesh.loops)
+            for p, of_vertex in zip(mesh.polygons, normals):
+                for i in p.loop_indices:
+                    custom[i] = of_vertex[mesh.loops[i].vertex_index]
+            mesh.normals_split_custom_set(custom)
+        obj.scale = (1, 1, 1)
+        for child in obj.children:
+            child.matrix_parent_inverse = scale @ child.matrix_parent_inverse
+        log("applied the negative scale of", obj.name)
+    bpy.context.view_layer.update()
+
+
+def export_errors(arm):
+    """Why the add-on refuses the export: it only says so in its window, and headless there is none."""
+    try:
+        validator = importlib.import_module(ADDON + ".editor.validation").WM_OT_vrm_validator
+        states = []
+        original = validator.set_error_collection
+        validator.set_error_collection = staticmethod(lambda collection, state: states.append(state))
+        try:
+            validator.detect_errors(bpy.context, None, arm.name)
+        finally:
+            validator.set_error_collection = original
+        return [message for state in states for message in state.error_messages]
+    except Exception as e:
+        # inside the add-on: another version of it may be made differently
+        log("the add-on's reasons could not be read:", e)
+        return []
 
 
 def setup_material(mat, spec, tex_dir):
@@ -538,6 +595,7 @@ def main():
         describe_meshes(remove)
         write_report(cfg)
         remove_meshes(remove)
+        apply_negative_scales()
         log("step shape keys")
         clean_shape_keys(cfg)
         log("step materials")
@@ -558,7 +616,7 @@ def main():
         bpy.ops.object.select_all(action="DESELECT")
         result = bpy.ops.export_scene.vrm(filepath=cfg["output"], armature_object_name=arm.name, ignore_warning=True)
         if "FINISHED" not in result:
-            raise RuntimeError("the VRM export failed: " + str(result))
+            raise RuntimeError("the VRM export failed: " + ("; ".join(export_errors(arm)) or str(result)))
         log("done", cfg["output"])
     except Exception as e:
         report["error"] = str(e)

@@ -595,7 +595,9 @@ public class JoiLocalizationBundleEN extends TextBundleBase<J_L> {
         setValue(J_L.MSG_CONFIRM_DELETE_SUMMARY, "Delete this summary? She forgets what it says. The messages it covered are summarized again after the next pause.");
         setValue(J_L.MSG_NO_3D_MODEL_FILE, "No file yet: upload the model.");
         setValue(J_L.MSG_3D_MODEL_UPLOAD_HINT, "A .vrm or .glb is one file with everything inside. A model of several files (an .fbx or a .gltf with its textures) goes in one .zip. A VRChat avatar can be uploaded as its .unitypackage, and a model made in Joi as its .joim.");
-        setValue(J_L.MSG_NOT_A_3D_MODEL, "Not a model: upload a .vrm, .glb, .gltf, .fbx, or a .zip with one of them.");
+        setValue(J_L.MSG_NOT_A_3D_MODEL, "Not a model: upload a .vrm, .glb, .gltf, .fbx or .joim, or a .zip or .unitypackage with a model in it.");
+        setValue(J_L.MSG_NO_3D_MODEL_INSIDE, "There is no model in this file: it needs a .vrm, .glb, .gltf or .fbx inside.");
+        setValue(J_L.MSG_3D_MODEL_UNREADABLE, "The file is incomplete or damaged. If it was still being downloaded or copied, wait until that is done and upload it again.");
         setValue(J_L.MSG_3D_MODEL_UPLOADED, "The model is uploaded.");
         setValue(J_L.MSG_CONVERTING, "Converting… this takes a few minutes; the dialog can be closed.");
         setValue(J_L.MSG_CONVERTED, "Converted %s · %s");

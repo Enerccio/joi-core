@@ -30,7 +30,8 @@ public interface ModelService extends ExtendableService<Model, ModelRepository> 
      * @param file     an uploaded file in the {@link #uploadFolder}
      * @param fileName the name of the user's file
      * @return the saved model
-     * @throws IllegalArgumentException when the file is not a model, nor a zip with one (the file is deleted)
+     * @throws com.github.enerccio.joi.domain.bodies.ModelFileException when the file is not a model, nor a zip or a Unity package with one, or
+     *                                                                  can't be read (the file is deleted), with the reason
      */
     Model attach(Model model, File file, String fileName) throws Exception;
 

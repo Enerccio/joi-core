@@ -22,7 +22,6 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.zip.GZIPInputStream;
 import java.util.zip.ZipEntry;
-import java.util.zip.ZipException;
 import java.util.zip.ZipFile;
 
 /**
@@ -88,6 +87,7 @@ public final class ModelFiles {
     /**
      * @param fileName the name the user's file had (its extension tells a zip or a package from a model)
      * @return what the file is, null when it is not a model, nor a zip or a package with one
+     * @throws IOException when the zip or the package can't be read to its end: cut off or damaged
      */
     public static Inspection inspect(File file, String fileName) throws IOException {
         ModelFormat format = ModelFormat.ofFileName(fileName);
@@ -142,8 +142,6 @@ public final class ModelFiles {
                 }
                 models.add(new Candidate(entry.getName(), entry.getSize(), meta));
             }
-        } catch (ZipException e) {
-            return null;
         }
         return choose(models, files, ZIP_CONTENT_TYPE);
     }
@@ -152,23 +150,19 @@ public final class ModelFiles {
         Map<String, String> paths = new HashMap<>();
         Map<String, Long> sizes = new HashMap<>();
         Map<String, String> metas = new HashMap<>();
-        try {
-            forEachPackageEntry(file, (guid, part, entry, in) -> {
-                switch (part) {
-                    case "pathname" -> paths.put(guid, firstLine(in));
-                    case "asset" -> sizes.put(guid, entry.getSize());
-                    case "asset.meta" -> {
-                        if (entry.getSize() < 8 * 1024 * 1024) {
-                            metas.put(guid, new String(in.readAllBytes(), StandardCharsets.UTF_8));
-                        }
-                    }
-                    default -> {
+        forEachPackageEntry(file, (guid, part, entry, in) -> {
+            switch (part) {
+                case "pathname" -> paths.put(guid, firstLine(in));
+                case "asset" -> sizes.put(guid, entry.getSize());
+                case "asset.meta" -> {
+                    if (entry.getSize() < 8 * 1024 * 1024) {
+                        metas.put(guid, new String(in.readAllBytes(), StandardCharsets.UTF_8));
                     }
                 }
-            });
-        } catch (IOException e) {
-            return null;
-        }
+                default -> {
+                }
+            }
+        });
         List<Candidate> models = new ArrayList<>();
         for (Map.Entry<String, String> path : paths.entrySet()) {
             if (sizes.containsKey(path.getKey()) && isModelFile(path.getValue())) {

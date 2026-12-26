@@ -4,6 +4,7 @@ import com.flowingcode.vaadin.addons.fontawesome.FontAwesome.Solid;
 import com.github.enerccio.joi.domain.bodies.ConversionReport;
 import com.github.enerccio.joi.domain.bodies.ModelCapabilities;
 import com.github.enerccio.joi.domain.bodies.ToggleTree;
+import com.github.enerccio.joi.domain.bodies.ModelFileException;
 import com.github.enerccio.joi.domain.bodies.ModelFiles;
 import com.github.enerccio.joi.domain.collections.ConversionStatus;
 import com.github.enerccio.joi.domain.collections.ModelFormat;
@@ -649,8 +650,12 @@ public class ModelDialog extends Dialog {
             updateTitle();
             showFile();
             Notification.success(loc.getValue(J_L.MSG_3D_MODEL_UPLOADED));
-        } catch (IllegalArgumentException e) {
-            Notification.error(loc.getValue(J_L.MSG_NOT_A_3D_MODEL));
+        } catch (ModelFileException e) {
+            Notification.error(loc.getValue(switch (e.reason()) {
+                case NOT_A_MODEL -> J_L.MSG_NOT_A_3D_MODEL;
+                case NO_MODEL_INSIDE -> J_L.MSG_NO_3D_MODEL_INSIDE;
+                case UNREADABLE -> J_L.MSG_3D_MODEL_UNREADABLE;
+            }));
         } catch (Exception e) {
             UIUtils.internalServerError(loc, e);
             try {

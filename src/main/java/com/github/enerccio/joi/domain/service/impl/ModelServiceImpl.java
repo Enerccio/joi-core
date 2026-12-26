@@ -2,6 +2,7 @@ package com.github.enerccio.joi.domain.service.impl;
 
 import com.github.enerccio.joi.domain.bodies.ModelCapabilities;
 import com.github.enerccio.joi.domain.bodies.ImageType;
+import com.github.enerccio.joi.domain.bodies.ModelFileException;
 import com.github.enerccio.joi.domain.bodies.ModelFiles;
 import com.github.enerccio.joi.domain.bodies.SpringBones;
 import com.github.enerccio.joi.domain.bodies.SpringChain;
@@ -24,6 +25,8 @@ import org.apache.commons.codec.digest.DigestUtils;
 import org.apache.commons.io.FileUtils;
 import org.apache.commons.io.FilenameUtils;
 import org.apache.commons.lang3.StringUtils;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 
 import java.io.File;
@@ -38,6 +41,8 @@ import java.util.Comparator;
 import java.util.List;
 
 public class ModelServiceImpl extends ExtendableServiceImpl<Model, ModelRepository> implements ModelService {
+
+    private static final Logger log = LoggerFactory.getLogger(ModelServiceImpl.class);
 
     @Autowired
     private Configuration configuration;
@@ -67,10 +72,19 @@ public class ModelServiceImpl extends ExtendableServiceImpl<Model, ModelReposito
         if (!folder.equals(file.getCanonicalFile().getParentFile())) {
             throw new IllegalArgumentException("not an upload file: " + file);
         }
-        ModelFiles.Inspection inspection = ModelFiles.inspect(file, fileName);
+        ModelFiles.Inspection inspection;
+        try {
+            inspection = ModelFiles.inspect(file, fileName);
+        } catch (IOException e) {
+            log.warn("The uploaded model {} ({} bytes) can't be read: {}", fileName, file.length(), e.getMessage(), e);
+            Files.deleteIfExists(file.toPath());
+            throw new ModelFileException(ModelFileException.Reason.UNREADABLE, "can't be read: " + fileName, e);
+        }
         if (inspection == null) {
             Files.deleteIfExists(file.toPath());
-            throw new IllegalArgumentException("not a model: " + fileName);
+            boolean container = ModelFiles.isZip(fileName) || ModelFiles.isUnityPackage(fileName);
+            throw new ModelFileException(container ? ModelFileException.Reason.NO_MODEL_INSIDE : ModelFileException.Reason.NOT_A_MODEL,
+                    "not a model: " + fileName, null);
         }
 
         Resource resource = store(file, fileName, inspection.contentType());

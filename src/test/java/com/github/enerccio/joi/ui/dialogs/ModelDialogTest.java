@@ -1,6 +1,8 @@
 package com.github.enerccio.joi.ui.dialogs;
 
+import com.github.enerccio.joi.domain.bodies.ModelFileException;
 import com.github.enerccio.joi.domain.bodies.ModelFiles;
+import com.github.enerccio.joi.domain.bodies.UnityFixtures;
 import com.github.enerccio.joi.domain.collections.ModelFormat;
 import com.github.enerccio.joi.domain.model.impl.Model;
 import com.github.enerccio.joi.domain.service.ModelService;
@@ -20,6 +22,7 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * The model dialog: a new model is stored once it has a name or a file; an upload becomes a resource of the user linked
@@ -103,6 +106,33 @@ class ModelDialogTest extends PlatformTestBase {
         assertThat(model.getMainFile()).isEqualTo("pack/body.fbx");
         assertThat(model.getFileCount()).isEqualTo(2);
         assertThat(resourceService.find(firstResource.getId()).isDeleted()).isTrue();
+    }
+
+    @Test
+    void aRefusedFileSaysWhyAndIsRemoved() throws Exception {
+        java.nio.file.Path dir = Files.createTempDirectory("packages");
+        byte[] noise = new byte[200_000];
+        new java.util.Random(1).nextBytes(noise);
+        String guid = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa1";
+        byte[] avatar = Files.readAllBytes(UnityFixtures.unityPackage(dir.resolve("a").toFile(),
+                new UnityFixtures.Asset(guid, "Assets/Avatar.fbx", noise, UnityFixtures.meta(guid))).toPath());
+        byte[] shader = Files.readAllBytes(UnityFixtures.unityPackage(dir.resolve("b").toFile(),
+                new UnityFixtures.Asset(guid, "Assets/Toon.shader", new byte[5], UnityFixtures.meta(guid))).toPath());
+
+        assertThat(modelService.attach(new Model(), upload("Avatar.unitypackage", avatar), "Avatar.unitypackage").getMainFile()).isEqualTo("Assets/Avatar.fbx");
+        // an upload of a file that was still being downloaded
+        refused("Avatar.unitypackage", java.util.Arrays.copyOf(avatar, avatar.length / 2), ModelFileException.Reason.UNREADABLE);
+        refused("Avatar.unitypackage", new byte[0], ModelFileException.Reason.UNREADABLE);
+        refused("Avatar.zip", "not a zip".getBytes(), ModelFileException.Reason.UNREADABLE);
+        refused("Toon.unitypackage", shader, ModelFileException.Reason.NO_MODEL_INSIDE);
+        refused("notes.txt", "x".getBytes(), ModelFileException.Reason.NOT_A_MODEL);
+    }
+
+    private void refused(String name, byte[] content, ModelFileException.Reason reason) throws Exception {
+        File file = upload(name, content);
+        assertThatThrownBy(() -> modelService.attach(new Model(), file, name))
+                .isInstanceOfSatisfying(ModelFileException.class, e -> assertThat(e.reason()).isEqualTo(reason));
+        assertThat(file).doesNotExist();
     }
 
     @Test

@@ -6,12 +6,14 @@ import org.junit.jupiter.api.io.TempDir;
 
 import java.io.File;
 import java.io.FileOutputStream;
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /** What an uploaded file of a model is: a model file by its extension, or a zip and its main file. */
 class ModelFilesTest {
@@ -66,10 +68,10 @@ class ModelFilesTest {
     }
 
     @Test
-    void aZipWithoutAModelOrNotAZipIsNone() throws Exception {
+    void aZipWithoutAModelIsNoneAndOneThatCannotBeReadFails() throws Exception {
         assertThat(ModelFiles.inspect(zip("readme.txt", "t.png"), "m.zip")).isNull();
         File broken = Files.writeString(dir.resolve("broken.zip"), "not a zip").toFile();
-        assertThat(ModelFiles.inspect(broken, "broken.zip")).isNull();
+        assertThatThrownBy(() -> ModelFiles.inspect(broken, "broken.zip")).isInstanceOf(IOException.class);
     }
 
     @Test
