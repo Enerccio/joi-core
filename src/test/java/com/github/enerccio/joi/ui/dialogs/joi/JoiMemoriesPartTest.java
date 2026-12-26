@@ -114,4 +114,24 @@ class JoiMemoriesPartTest extends PlatformTestBase {
         assertThat(memoryService.deleteMemories(joi, List.of(foreign.getId()))).isZero();
         assertThat(memoryService.findAll(other)).hasSize(1);
     }
+
+    @Test
+    void whereThereIsLittleRoomTypeAndOriginAreUnderTheTitle() throws Exception {
+        Joi joi = joiService.create("Mira");
+        Memory memory = memoryService.create(joi);
+        memory.setName("Coffee");
+        memory.setImportance(MemoryImportance.IMPORTANT);
+        memoryService.update(joi, memory);
+        JoiMemoriesPart narrow = new JoiMemoriesPart(null, true);
+        narrow.create();
+        narrow.load(joi);
+        assertThat(narrow.getGrid().getColumns()).as("the title and the delete button").hasSize(2);
+        assertThat(narrow.titleForTest(narrow.getMemories().getFirst())).contains("Coffee", "Important");
+
+        JoiMemoriesPart wide = new JoiMemoriesPart();
+        wide.create();
+        wide.load(joi);
+        assertThat(wide.getGrid().getColumns()).hasSize(5);
+        assertThat(wide.titleForTest(wide.getMemories().getFirst())).contains("Coffee").doesNotContain("Important");
+    }
 }

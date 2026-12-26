@@ -62,6 +62,7 @@ public class JoiMemoriesPart implements JoiDialogPart {
     private Joi joi;
     /** Of which scope the memories are, null for all of hers. */
     private final String scope;
+    private final boolean narrow;
 
     public JoiMemoriesPart() {
         this(null);
@@ -69,7 +70,16 @@ public class JoiMemoriesPart implements JoiDialogPart {
 
     /** What the conversations of the scope recall ({@link Memory#seenIn}); a memory added here is of the scope. */
     public JoiMemoriesPart(String scope) {
+        this(scope, false);
+    }
+
+    /**
+     * @param scope  see {@link #JoiMemoriesPart(String)}
+     * @param narrow whether there is little room: type, origin and time are a line under the title, not columns
+     */
+    public JoiMemoriesPart(String scope, boolean narrow) {
         this.scope = scope;
+        this.narrow = narrow;
     }
 
     private Grid<Memory> grid;
@@ -97,10 +107,12 @@ public class JoiMemoriesPart implements JoiDialogPart {
         Button addButton = new Button(loc.getValue(J_L.LABEL_ADD_MEMORY), Solid.PLUS.create(), e -> add());
         addButton.setThemeName("primary");
         HorizontalLayout buttons = new HorizontalLayout(deleteSelectedButton, addButton);
+        buttons.setWrap(narrow);
         HorizontalLayout header = new HorizontalLayout(hint, buttons);
         header.setWidthFull();
         header.setAlignItems(FlexComponent.Alignment.CENTER);
         header.setJustifyContentMode(FlexComponent.JustifyContentMode.BETWEEN);
+        header.setWrap(narrow);
 
         grid = new Grid<>();
         grid.addClassName(JoiCssStyles.MEMORY_GRID);
@@ -110,22 +122,24 @@ public class JoiMemoriesPart implements JoiDialogPart {
         grid.addComponentColumn(this::titleCell)
                 .setHeader(loc.getValue(J_L.LABEL_MEMORY_NAME))
                 .setFlexGrow(1);
-        grid.addColumn(memory -> importance(memory.getImportance()))
-                .setHeader(loc.getValue(J_L.LABEL_MEMORY_TYPE))
-                .setFlexGrow(0)
-                .setWidth("120px");
-        grid.addColumn(memory -> loc.getValue(memory.getSourceMessage() == null ? J_L.LABEL_MEMORY_FROM_USER : J_L.LABEL_MEMORY_FROM_HER))
-                .setHeader(loc.getValue(J_L.LABEL_MEMORY_FROM))
-                .setFlexGrow(0)
-                .setWidth("90px");
-        grid.addColumn(memory -> memory.getCreation() == null ? "" : format.format(memory.getCreation()))
-                .setHeader(loc.getValue(L.LABEL_CREATED))
-                .setFlexGrow(0)
-                .setWidth(UIConstants.DATE_COLUMN_SIZE);
+        if (!narrow) {
+            grid.addColumn(memory -> importance(memory.getImportance()))
+                    .setHeader(loc.getValue(J_L.LABEL_MEMORY_TYPE))
+                    .setFlexGrow(0)
+                    .setWidth("120px");
+            grid.addColumn(this::from)
+                    .setHeader(loc.getValue(J_L.LABEL_MEMORY_FROM))
+                    .setFlexGrow(0)
+                    .setWidth("90px");
+            grid.addColumn(this::created)
+                    .setHeader(loc.getValue(L.LABEL_CREATED))
+                    .setFlexGrow(0)
+                    .setWidth(UIConstants.DATE_COLUMN_SIZE);
+        }
         grid.addComponentColumn(this::actions)
                 .setHeader("")
                 .setFlexGrow(0)
-                .setWidth(UIConstants.TOOL_COLUMN_SIZE_LARGE);
+                .setWidth(narrow ? "80px" : UIConstants.TOOL_COLUMN_SIZE_LARGE);
         grid.setItemDetailsRenderer(new ComponentRenderer<>(memory -> editor(memory).layout));
         grid.setEmptyStateText(loc.getValue(J_L.MSG_NO_MEMORIES));
         grid.setSizeFull();
@@ -163,7 +177,26 @@ public class JoiMemoriesPart implements JoiDialogPart {
     }
 
     /** The row's text, after a lock when the memory is private. */
+    private String from(Memory memory) {
+        return loc.getValue(memory.getSourceMessage() == null ? J_L.LABEL_MEMORY_FROM_USER : J_L.LABEL_MEMORY_FROM_HER);
+    }
+
+    private String created(Memory memory) {
+        return memory.getCreation() == null ? "" : format.format(memory.getCreation());
+    }
+
     private Component titleCell(Memory memory) {
+        if (!narrow) {
+            return titleLine(memory);
+        }
+        Div about = new Div(String.join(" · ", importance(memory.getImportance()), from(memory), created(memory)));
+        about.addClassName(CssStyles.HINT_TEXT);
+        Div cell = new Div(titleLine(memory), about);
+        cell.addClassName(JoiCssStyles.MEMORY_NARROW);
+        return cell;
+    }
+
+    private Component titleLine(Memory memory) {
         Span title = new Span(title(memory));
         if (!memory.isPrivateMode()) {
             return title;
@@ -400,5 +433,10 @@ public class JoiMemoriesPart implements JoiDialogPart {
     /** Deletes the checked memories as the confirmed button does, for tests. */
     void deleteSelectedForTest() {
         delete(new ArrayList<>(grid.getSelectedItems()));
+    }
+
+    /** The words of the first cell of a memory, for tests. */
+    public String titleForTest(Memory memory) {
+        return titleCell(memory).getElement().getTextRecursively();
     }
 }

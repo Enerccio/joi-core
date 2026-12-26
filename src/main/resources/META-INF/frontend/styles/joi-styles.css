@@ -232,6 +232,13 @@
     opacity: 0.85;
 }
 
+/* a memory where there is little room: the whole title, and what the columns would say under it */
+.memory-narrow {
+    padding: var(--lumo-space-xs) 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
 .memory-editor {
     padding: 0 var(--lumo-space-m) var(--lumo-space-m) var(--lumo-space-xl);
     box-sizing: border-box;

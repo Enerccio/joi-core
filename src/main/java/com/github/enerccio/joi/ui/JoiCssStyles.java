@@ -80,6 +80,7 @@ public final class JoiCssStyles {
     /** The grid of the Memories tab. */
     public static final String MEMORY_GRID = "memory-grid";
     /** The fields of a memory, opened under its row. */
+    public static final String MEMORY_NARROW = "memory-narrow";
     public static final String MEMORY_EDITOR = "memory-editor";
 
     /** The model and body dialogs: the column of the fields beside the preview. */
