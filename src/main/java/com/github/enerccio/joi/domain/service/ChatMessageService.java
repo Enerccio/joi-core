@@ -1,6 +1,7 @@
 package com.github.enerccio.joi.domain.service;
 
 import com.github.enerccio.joi.domain.model.impl.ChatMessage;
+import com.github.enerccio.joi.domain.model.impl.Conversation;
 import com.github.enerccio.joi.domain.model.impl.Joi;
 import com.github.enerccio.joi.domain.repository.ChatMessageRepository;
 import com.github.enerccio.llm.commons.domain.service.ExtendableService;
@@ -23,11 +24,20 @@ public interface ChatMessageService extends ExtendableService<ChatMessage, ChatM
     /** The exchanges (no notes of the system) sent in {@code [from, to)}, oldest first. */
     List<ChatMessage> findBetween(Joi joi, Date from, Date to) throws Exception;
 
+    /** The same of one of her conversations, null for the only one. */
+    List<ChatMessage> findBetween(Joi joi, Conversation conversation, Date from, Date to) throws Exception;
+
     /** The last {@code limit} messages, notes of the system ({@code LOG}) too: the transcript. Oldest first. */
     List<ChatMessage> findLatest(Joi joi, int limit) throws Exception;
 
+    /** The same of one of her conversations, null for the only one. */
+    List<ChatMessage> findLatest(Joi joi, Conversation conversation, int limit) throws Exception;
+
     /** The last {@code limit} exchanges, without the notes of the system: what the model is given. Oldest first. */
     List<ChatMessage> findLatestExchanges(Joi joi, int limit) throws Exception;
+
+    /** The same of one of her conversations, null for the only one. */
+    List<ChatMessage> findLatestExchanges(Joi joi, Conversation conversation, int limit) throws Exception;
 
     /**
      * The last {@code limit} exchanges sent at or after {@code since} (what no summary covers), without the notes of the
@@ -35,9 +45,12 @@ public interface ChatMessageService extends ExtendableService<ChatMessage, ChatM
      */
     List<ChatMessage> findLatestExchangesSince(Joi joi, Date since, int limit) throws Exception;
 
+    /** The same of one of her conversations, null for the only one. */
+    List<ChatMessage> findLatestExchangesSince(Joi joi, Conversation conversation, Date since, int limit) throws Exception;
+
     /**
      * The {@code limit} messages before the message (sent earlier, or at the same time and stored earlier), oldest
-     * first: the earlier page of a transcript that shows the message first.
+     * first, of the conversation it is in: the earlier page of a transcript that shows the message first.
      */
     List<ChatMessage> findBefore(Joi joi, ChatMessage first, int limit) throws Exception;
 

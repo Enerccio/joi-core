@@ -1,5 +1,6 @@
 package com.github.enerccio.joi.domain.chat;
 
+import com.github.enerccio.joi.domain.model.impl.Conversation;
 import com.github.enerccio.joi.domain.chat.turn.TurnControllerEvent.Registration;
 import com.github.enerccio.joi.domain.chat.turn.TurnEvent;
 import com.github.enerccio.joi.domain.chat.turn.TurnEvents;
@@ -95,7 +96,8 @@ public interface ChatService {
     }
 
     /**
-     * Talks to the assistant. Returns at once; the turn starts when her turn before it is over.
+     * Talks to the assistant. Returns at once; the turn starts when her turn before it is over, whichever of her conversations
+     * ({@link TurnInput#conversation()}) that was in.
      *
      * @param input what to say: {@link TurnInput#pieces()} speaks in pieces ({@link Listener#onAudio}) instead of the
      *              whole reply ({@link Result#audio()})
@@ -175,6 +177,9 @@ public interface ChatService {
      */
     ChatMessage log(Joi joi, String kind, String text) throws Exception;
 
+    /** The same into one of her conversations, null for the only one. */
+    ChatMessage log(Joi joi, Conversation conversation, String kind, String text) throws Exception;
+
     /** Calls the watcher with every note written for any assistant ({@link #log}); the nodes use it. */
     Registration watchLogs(java.util.function.Consumer<ChatMessage> watcher);
 
@@ -183,6 +188,9 @@ public interface ChatService {
 
     /** Watches the assistant's conversation, see {@link Feed}. Remove it when its owner goes away. */
     Registration watch(Joi joi, Feed feed);
+
+    /** The same of one of her conversations, null for the only one. */
+    Registration watch(Joi joi, Conversation conversation, Feed feed);
 
     /**
      * Runs the action when no turn of the assistant runs or waits any more, at once when there is none: the way to do

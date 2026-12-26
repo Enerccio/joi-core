@@ -1,5 +1,8 @@
 package com.github.enerccio.joi.domain.chat.turn;
 
+import com.github.enerccio.joi.domain.conversation.Conversations;
+import com.github.enerccio.joi.domain.model.impl.Conversation;
+import com.github.enerccio.joi.domain.model.impl.Joi;
 import com.github.enerccio.llm.commons.domain.service.CancellationToken;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.AutowiredAnnotationBeanPostProcessor;
@@ -18,6 +21,7 @@ class TurnToolProvidersTest {
 
     private final List<Integer> asked = new ArrayList<>();
     private final CancellationToken token = new CancellationToken();
+    private boolean body = true;
 
     private class Provider implements TurnToolProvider {
 
@@ -46,6 +50,13 @@ class TurnToolProvidersTest {
         for (int i = 0; i < providers.length; i++) {
             beans.registerSingleton("provider" + i, providers[i]);
         }
+        // the conversation of the turn, with a body or without one
+        beans.registerSingleton("conversations", new Conversations() {
+            @Override
+            public boolean body(Joi joi, Conversation conversation) {
+                return body;
+            }
+        });
         beans.registerBeanDefinition("providers", new RootBeanDefinition(TurnToolProviders.class));
         beans.preInstantiateSingletons();
         return beans.getBean(TurnToolProviders.class);
@@ -53,7 +64,11 @@ class TurnToolProvidersTest {
 
     private TurnControllerEvent event() {
         return (TurnControllerEvent) Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[] {TurnControllerEvent.class},
-                (_, method, _) -> method.getName().equals("getCancellationToken") ? token : null);
+                (_, method, _) -> switch (method.getName()) {
+                    case "getCancellationToken" -> token;
+                    case "getInput" -> new TurnInput("Hello", null, false, false);
+                    default -> null;
+                });
     }
 
     @Test
@@ -76,6 +91,19 @@ class TurnToolProvidersTest {
                 throw new Exception("broken");
             }
         }, new Provider(300)).collect(event());
+        assertThat(asked).containsExactly(100, 300);
+    }
+
+    @Test
+    void theOnesOfHerBodyAreLeftOutOfAConversationWithoutOne() {
+        TurnToolProviders providers = started(new Provider(100), new Provider(200) {
+            @Override
+            public boolean needsBody() {
+                return true;
+            }
+        }, new Provider(300));
+        body = false;
+        providers.collect(event());
         assertThat(asked).containsExactly(100, 300);
     }
 

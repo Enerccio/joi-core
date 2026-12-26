@@ -1,5 +1,7 @@
 package com.github.enerccio.joi.domain.chat.turn.impl;
 
+import com.github.enerccio.joi.domain.conversation.Conversations;
+import com.github.enerccio.joi.domain.model.impl.Conversation;
 import com.github.enerccio.joi.domain.chat.turn.TurnController;
 import com.github.enerccio.joi.domain.chat.turn.TurnEvents;
 import com.github.enerccio.joi.domain.chat.turn.TurnStepBase;
@@ -39,6 +41,8 @@ public class PrepareStep extends TurnStepBase {
 
     @Autowired
     private PrivacyService privacyService;
+    @Autowired
+    private Conversations conversations;
 
     /** How many memories her prompt recalls at most. */
     private static final int MEMORIES = 20;
@@ -63,22 +67,25 @@ public class PrepareStep extends TurnStepBase {
             boolean local = secret && PrivateModel.is(controller.getAi());
             controller.setMood(chatService.todaysMood(joi));
 
-            ChatTemplateData data = new ChatTemplateData();
+            Conversation conversation = controller.getInput().conversation();
+            ChatTemplateData data = conversations.named(new ChatTemplateData(), joi, conversation);
+            data.setProfile(conversations.profile(joi, conversation));
             data.setNode(StringUtils.defaultIfBlank(controller.getInput().node(), null));
             // she is in the profile of the node that talks to her; when it is another one than her last turn was in, she is told
             String profile = controller.getInput().profile();
             String last = profileService.last(joi);
+            boolean body = conversations.body(joi, conversation);
             // a private turn reads the private descriptions of her body where the user wrote them
-            data.setBody(bodyService.prompt(joi, profile, last, local));
-            String state = bodyService.state(joi, profile, last, local);
+            data.setBody(body ? bodyService.prompt(joi, profile, last, local) : null);
+            String state = body ? bodyService.state(joi, profile, last, local) : null;
             if (state != null) {
                 controller.getProperties().put(TurnProperties.BODY_STATE, state);
             }
             if (!com.github.enerccio.joi.domain.bodies.Profiles.idOf(profile).equals(last)) {
                 profileService.used(joi, profile);
             }
-            data.setMemories(memoryService.important(joi, MEMORIES, local));
-            data.setSummaries(summarizerService.prompt(joi, local));
+            data.setMemories(memoryService.important(joi, MEMORIES, local, conversations.memoryScope(joi, conversation)));
+            data.setSummaries(summarizerService.prompt(joi, conversation, local));
             data.setPrivacy(privacyService.prompt(joi));
             Actor voice = chatService.ttsModel(joi) == null ? null : chatService.voiceActor(joi);
             data.setVoice(voice == null ? null : StringUtils.defaultIfBlank(voice.getDescription(), null));

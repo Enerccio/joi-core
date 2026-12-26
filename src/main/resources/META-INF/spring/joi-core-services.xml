@@ -30,6 +30,15 @@
         <property name="repository" ref="joiRepository" />
     </bean>
 
+    <!-- the conversations of a character that has several, and what the application says of one (a bean that is a ConversationContext) -->
+    <bean id="conversationRepository" class="com.github.enerccio.joi.domain.repository.impl.JpaConversationRepository">
+        <property name="entityManager" ref="em" />
+    </bean>
+    <bean class="com.github.enerccio.joi.domain.service.impl.ConversationServiceImpl">
+        <property name="repository" ref="conversationRepository" />
+    </bean>
+    <bean class="com.github.enerccio.joi.domain.conversation.Conversations" />
+
     <!-- the conversation: an input (the user or an event) and the response with its reasoning -->
     <bean id="chatMessageRepository" class="com.github.enerccio.joi.domain.repository.impl.JpaChatMessageRepository">
         <property name="entityManager" ref="em" />

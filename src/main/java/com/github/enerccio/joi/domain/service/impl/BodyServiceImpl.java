@@ -1,5 +1,7 @@
 package com.github.enerccio.joi.domain.service.impl;
 
+import com.github.enerccio.joi.domain.conversation.Conversations;
+import com.github.enerccio.joi.domain.summary.SummaryDays;
 import com.github.enerccio.joi.defaults.JoiDefaults;
 import com.github.enerccio.joi.domain.bodies.Appearance;
 import com.github.enerccio.joi.domain.bodies.BodyState;
@@ -56,6 +58,8 @@ public class BodyServiceImpl extends ExtendableServiceImpl<Body, BodyRepository>
 
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(BodyServiceImpl.class);
 
+    @Autowired
+    private Conversations conversations;
     @Autowired
     private ChatMessageService chatMessageService;
 
@@ -718,13 +722,13 @@ public class BodyServiceImpl extends ExtendableServiceImpl<Body, BodyRepository>
                     .ifPresent(pack -> data.setStance(name(pack)));
         }
         // the ledger of her recent stances, so she knows what she did and that it ended (fixed times: the prompt stays the same)
-        java.time.ZoneId zone = AppClock.INSTANCE.getZone();
+        SummaryDays days = conversations.days(joi);
         if (data.getStance() != null && stored.getStanceSince() != null) {
-            data.setStanceSince(StanceLog.when(stored.getStanceSince().getTime(), zone));
+            data.setStanceSince(days.brief(stored.getStanceSince().toInstant()));
             data.setStanceReason(stored.getStanceReason());
         }
         Map<String, String> stanceNames = new java.util.HashMap<>();
-        data.setRecentStances(stored.stanceLedger().describe(uuid -> stanceNames.computeIfAbsent(uuid, id -> packName(id, secret)), zone));
+        data.setRecentStances(stored.stanceLedger().describe(uuid -> stanceNames.computeIfAbsent(uuid, id -> packName(id, secret)), days));
         return data;
     }
 

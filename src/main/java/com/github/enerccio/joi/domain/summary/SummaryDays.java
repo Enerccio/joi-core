@@ -2,18 +2,16 @@ package com.github.enerccio.joi.domain.summary;
 
 import com.github.enerccio.joi.domain.collections.SummaryType;
 
-import java.time.DayOfWeek;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.ZoneId;
-import java.time.temporal.TemporalAdjusters;
 
 /**
  * The times a summary covers. Her day runs from the day boundary to the next one (4:00 to 4:00: a late night counts as
- * the day before), a week from Monday's boundary, a month from the first day's, a year from January 1st's. Pure: it
- * knows only the boundary and the zone.
+ * the day before). Where a week, a month and a year begin is the {@link StoryClock}'s: on the calendar, or counted from the start of a story. Pure: it
+ * knows only the boundary, the zone and the clock.
  */
 public final class SummaryDays {
 
@@ -29,9 +27,22 @@ public final class SummaryDays {
     private final LocalTime boundary;
     private final ZoneId zone;
 
+    private final StoryClock clock;
+
+    /** Her days on the calendar. */
     public SummaryDays(LocalTime boundary, ZoneId zone) {
+        this(boundary, zone, StoryClock.CALENDAR);
+    }
+
+    public SummaryDays(LocalTime boundary, ZoneId zone, StoryClock clock) {
         this.boundary = boundary;
         this.zone = zone;
+        this.clock = clock;
+    }
+
+    /** How her time is counted and said. */
+    public StoryClock clock() {
+        return clock;
     }
 
     public ZoneId zone() {
@@ -40,6 +51,21 @@ public final class SummaryDays {
 
     /** The date of her day the moment belongs to (03:00 on the 21st is still the 20th with a boundary of 4:00). */
     public LocalDate dateOf(Instant moment) {
+        return dateOf(moment, boundary, zone);
+    }
+
+    /** A moment of the last days in words ("Saturday 12:05 PM", "Day 12, 12:05"). */
+    public String brief(Instant moment) {
+        return clock.brief(moment.atZone(zone), dateOf(moment));
+    }
+
+    /** From one such moment to another, in words. */
+    public String brief(Instant from, Instant to) {
+        return clock.briefSpan(from.atZone(zone), dateOf(from), to.atZone(zone), dateOf(to));
+    }
+
+    /** The date of the day that begins at the boundary and has the moment in it. */
+    public static LocalDate dateOf(Instant moment, LocalTime boundary, ZoneId zone) {
         LocalDateTime local = LocalDateTime.ofInstant(moment, zone);
         return local.minusHours(boundary.getHour()).minusMinutes(boundary.getMinute()).toLocalDate();
     }
@@ -51,19 +77,8 @@ public final class SummaryDays {
 
     /** The span of the type the moment belongs to. */
     public Span spanOf(SummaryType type, Instant moment) {
-        LocalDate date = dateOf(moment);
-        LocalDate first = switch (type) {
-            case WEEK -> date.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
-            case MONTH -> date.withDayOfMonth(1);
-            case YEAR -> date.withDayOfYear(1);
-            default -> date;
-        };
-        LocalDate next = switch (type) {
-            case WEEK -> first.plusWeeks(1);
-            case MONTH -> first.plusMonths(1);
-            case YEAR -> first.plusYears(1);
-            default -> first.plusDays(1);
-        };
+        LocalDate first = clock.first(type, dateOf(moment));
+        LocalDate next = clock.next(type, first);
         return new Span(type, start(first), start(next));
     }
 

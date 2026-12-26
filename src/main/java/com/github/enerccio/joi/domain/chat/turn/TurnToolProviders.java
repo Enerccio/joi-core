@@ -1,5 +1,6 @@
 package com.github.enerccio.joi.domain.chat.turn;
 
+import com.github.enerccio.joi.domain.conversation.Conversations;
 import com.github.enerccio.llm.commons.domain.service.inference.LLMChatMessage;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -23,6 +24,8 @@ public class TurnToolProviders implements SmartInitializingSingleton {
 
     @Autowired
     private ObjectProvider<TurnToolProvider> beans;
+    @Autowired
+    private Conversations conversations;
 
     /** Two providers with one number would stand in the order the beans happen to be made in: the server does not start with them. */
     @Override
@@ -44,7 +47,11 @@ public class TurnToolProviders implements SmartInitializingSingleton {
 
     /** Has every provider add its functions; one that fails is left out (she can still talk), and a stopped turn asks no more of them. */
     public void collect(TurnControllerEvent event) {
+        boolean body = hasBody(event);
         for (TurnToolProvider provider : all()) {
+            if (provider.needsBody() && !body) {
+                continue;
+            }
             if (event.getCancellationToken().isCancelled()) {
                 return;
             }
@@ -53,6 +60,15 @@ public class TurnToolProviders implements SmartInitializingSingleton {
             } catch (Throwable e) {
                 log.warn("The functions of {} could not be offered: {}", provider.getClass().getSimpleName(), e.getMessage(), e);
             }
+        }
+    }
+
+    private boolean hasBody(TurnControllerEvent event) {
+        try {
+            return conversations.body(event.getJoi(), event.getInput().conversation());
+        } catch (Exception e) {
+            log.warn("Whether she has a body in the conversation is not known: {}", e.getMessage(), e);
+            return true;
         }
     }
 

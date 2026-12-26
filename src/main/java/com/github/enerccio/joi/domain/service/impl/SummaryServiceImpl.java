@@ -1,6 +1,7 @@
 package com.github.enerccio.joi.domain.service.impl;
 
 import com.github.enerccio.joi.domain.memory.SummaryCoverage;
+import com.github.enerccio.joi.domain.model.impl.Conversation;
 import com.github.enerccio.joi.domain.model.impl.Joi;
 import com.github.enerccio.joi.domain.model.impl.Summary;
 import com.github.enerccio.joi.domain.repository.SummaryRepository;
@@ -37,13 +38,25 @@ public class SummaryServiceImpl extends ExtendableServiceImpl<Summary, SummaryRe
     @Override
     @CommonTxReadOnly
     public List<Summary> findOverlapping(Joi joi, Date from, Date to) throws Exception {
-        return getRepository().findOverlapping(joi, from, to);
+        return findOverlapping(joi, null, from, to);
+    }
+
+    @Override
+    @CommonTxReadOnly
+    public List<Summary> findOverlapping(Joi joi, Conversation conversation, Date from, Date to) throws Exception {
+        return getRepository().findOverlapping(joi, conversation, from, to);
     }
 
     @Override
     @CommonTxReadOnly
     public List<Summary> findAllOf(Joi joi) throws Exception {
-        return getRepository().findOverlapping(joi, EPOCH, FAR);
+        return findAllOf(joi, null);
+    }
+
+    @Override
+    @CommonTxReadOnly
+    public List<Summary> findAllOf(Joi joi, Conversation conversation) throws Exception {
+        return getRepository().findOverlapping(joi, conversation, EPOCH, FAR);
     }
 
     @Override
@@ -64,7 +77,13 @@ public class SummaryServiceImpl extends ExtendableServiceImpl<Summary, SummaryRe
     @Override
     @CommonTxReadOnly
     public List<Summary> findForPrompt(Joi joi, Date from, Date to) throws Exception {
-        return SummaryCoverage.uncovered(getRepository().findOverlapping(joi, from, to));
+        return findForPrompt(joi, null, from, to);
+    }
+
+    @Override
+    @CommonTxReadOnly
+    public List<Summary> findForPrompt(Joi joi, Conversation conversation, Date from, Date to) throws Exception {
+        return SummaryCoverage.uncovered(getRepository().findOverlapping(joi, conversation, from, to));
     }
 
     @Override

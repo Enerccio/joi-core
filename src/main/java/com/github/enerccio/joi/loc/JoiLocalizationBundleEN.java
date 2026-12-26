@@ -687,6 +687,7 @@ public class JoiLocalizationBundleEN extends TextBundleBase<J_L> {
         setValue(J_L.DESC_TEMPLATE_KNOWN_MEMORIES, "The facts already remembered.");
         setValue(J_L.DESC_TEMPLATE_BODY_NAME, "The body's name.");
         setValue(J_L.DESC_TEMPLATE_GAP, "How long after the message before it, in words (3 hours); empty for the first message.");
+        setValue(J_L.DESC_TEMPLATE_MOMENT, "When the message was sent, as her time is counted: the day (of the calendar, or of her story) and the time.");
         setValue(J_L.DESC_TEMPLATE_MODEL_NAME, "The model's name.");
         setValue(J_L.DESC_TEMPLATE_PART_NAME, "What the part is called: the toggle's name, or the group's.");
         setValue(J_L.DESC_TEMPLATE_PART_SOURCE, "The mesh, or the mesh / the shape key, that shows or hides the part; the names of a group's toggles.");

@@ -1,5 +1,6 @@
 package com.github.enerccio.joi.domain.chat;
 
+import com.github.enerccio.joi.domain.conversation.Conversations;
 import com.github.enerccio.joi.domain.chat.turn.CoreToolOrder;
 import com.github.enerccio.joi.domain.chat.turn.TurnControllerEvent;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -42,6 +43,8 @@ public class MemoryTools implements TurnToolProvider {
 
     @Autowired
     private MemoryService memoryService;
+    @Autowired
+    private Conversations conversations;
 
     private final ObjectMapper jackson = new ObjectMapper();
 
@@ -57,7 +60,8 @@ public class MemoryTools implements TurnToolProvider {
         // public, so what she found would be read later by a model outside the house)
         boolean secret = Boolean.TRUE.equals(event.getProperties().get(TurnProperties.PRIVATE));
         boolean local = secret && PrivateModel.is(event.getAi());
-        event.setFunctions(event.getFunctions().and(FunctionSet.bind(List.of(remember(joi, secret), recall(joi, local)), this)));
+        String scope = conversations.memoryScope(joi, event.getInput().conversation());
+        event.setFunctions(event.getFunctions().and(FunctionSet.bind(List.of(remember(joi, secret, scope), recall(joi, local, scope)), this)));
         // what she found in her memory stays in her history: she can go on from it in the next turns
         TurnProperties.keep(event.getProperties(), List.of(RECALL));
     }
@@ -67,7 +71,7 @@ public class MemoryTools implements TurnToolProvider {
         return RECALL.equals(function);
     }
 
-    private FunctionDefinition remember(Joi joi, boolean secret) {
+    private FunctionDefinition remember(Joi joi, boolean secret, String scope) {
         ObjectNode schema = jackson.createObjectNode();
         schema.put("type", "object");
         ObjectNode properties = schema.putObject("properties");
@@ -92,7 +96,7 @@ public class MemoryTools implements TurnToolProvider {
                     }
                     try {
                         MemoryImportance level = importance(text(arguments, "importance"));
-                        memoryService.remember(joi, null, text, keywords, level, secret);
+                        memoryService.remember(joi, null, text, keywords, level, secret, scope);
                         continuation.complete("Remembered.");
                     } catch (Exception e) {
                         log.warn("She could not remember: {}", e.getMessage(), e);
@@ -101,7 +105,7 @@ public class MemoryTools implements TurnToolProvider {
                 });
     }
 
-    private FunctionDefinition recall(Joi joi, boolean local) {
+    private FunctionDefinition recall(Joi joi, boolean local, String scope) {
         ObjectNode schema = jackson.createObjectNode();
         schema.put("type", "object");
         schema.putObject("properties").putObject("query").put("type", "string")
@@ -116,7 +120,7 @@ public class MemoryTools implements TurnToolProvider {
                 return;
             }
             try {
-                List<Memory> found = memoryService.search(joi, query, RECALL_LIMIT, local);
+                List<Memory> found = memoryService.search(joi, query, RECALL_LIMIT, local, scope);
                 continuation.complete(found.isEmpty() ? "You remember nothing about that."
                         : found.stream().map(memory -> "- " + StringUtils.normalizeSpace(memory.getText()))
                         .collect(Collectors.joining("\n")));

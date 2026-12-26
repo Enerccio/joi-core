@@ -1,15 +1,13 @@
 package com.github.enerccio.joi.domain.animations;
 
+import com.github.enerccio.joi.domain.summary.SummaryDays;
 import com.google.gson.Gson;
 import com.google.gson.reflect.TypeToken;
 import org.apache.commons.lang3.StringUtils;
 
 import java.time.Instant;
-import java.time.ZoneId;
-import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.function.Function;
 
 /**
@@ -28,8 +26,6 @@ public record StanceLog(List<Entry> entries) {
     public static final int REASON_LENGTH = 200;
 
     private static final Gson GSON = new Gson();
-    private static final DateTimeFormatter WHEN = DateTimeFormatter.ofPattern("EEEE h:mm a", Locale.ENGLISH);
-    private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("h:mm a", Locale.ENGLISH);
 
     /**
      * One stance.
@@ -71,30 +67,19 @@ public record StanceLog(List<Entry> entries) {
         return new StanceLog(list.subList(0, Math.min(SIZE, list.size())));
     }
 
-    /** A moment as her prompt says it: "Saturday 12:05 PM". */
-    public static String when(long millis, ZoneId zone) {
-        return WHEN.format(Instant.ofEpochMilli(millis).atZone(zone));
-    }
-
     /**
      * The ledger as her prompt says it: {@code "Dance" (Saturday 11:58 AM to 12:05 PM), ...}, the last first; the names from
-     * {@code names} (an animation it gives none for, deleted since, is left out); null when nothing is left.
+     * {@code names} (an animation it gives none for, deleted since, is left out), the times as {@code days} say them; null when nothing is left.
      */
-    public String describe(Function<String, String> names, ZoneId zone) {
+    public String describe(Function<String, String> names, SummaryDays days) {
         List<String> told = new ArrayList<>();
         for (Entry entry : entries) {
             String name = names.apply(entry.animation());
             if (name == null) {
                 continue;
             }
-            var to = Instant.ofEpochMilli(entry.to()).atZone(zone);
-            String span;
-            if (entry.from() <= 0) {
-                span = "until " + WHEN.format(to);
-            } else {
-                var from = Instant.ofEpochMilli(entry.from()).atZone(zone);
-                span = WHEN.format(from) + " to " + (from.toLocalDate().equals(to.toLocalDate()) ? TIME.format(to) : WHEN.format(to));
-            }
+            Instant to = Instant.ofEpochMilli(entry.to());
+            String span = entry.from() <= 0 ? "until " + days.brief(to) : days.brief(Instant.ofEpochMilli(entry.from()), to);
             StringBuilder text = new StringBuilder("\"").append(name).append("\" (").append(span);
             if (StringUtils.isNotBlank(entry.why())) {
                 text.append("; taken because: ").append(oneLine(entry.why()));

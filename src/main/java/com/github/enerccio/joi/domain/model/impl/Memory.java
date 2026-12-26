@@ -38,6 +38,14 @@ public class Memory extends ExtendableEntity {
     @CleanupReference(Policy.WEAK)
     private ChatMessage sourceMessage;
 
+    /**
+     * Where it was made ({@code ConversationContext.memoryScope}): only the conversations of the same scope recall it. Null for one that
+     * every conversation of hers recalls.
+     */
+    @ExtendedAttribute
+    @Transient
+    private String scope;
+
     /** What the user calls it in the Memories tab; not put into a prompt. */
     @ExtendedAttribute
     @Transient
@@ -94,6 +102,19 @@ public class Memory extends ExtendableEntity {
 
     public void setSourceMessage(ChatMessage sourceMessage) {
         this.sourceMessage = sourceMessage;
+    }
+
+    public String getScope() {
+        return scope;
+    }
+
+    public void setScope(String scope) {
+        this.scope = scope;
+    }
+
+    /** Whether a conversation of the scope recalls it; one of no scope recalls all. */
+    public boolean seenIn(String conversationScope) {
+        return conversationScope == null || scope == null || scope.equals(conversationScope);
     }
 
     public String getName() {

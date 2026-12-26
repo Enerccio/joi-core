@@ -1,5 +1,6 @@
 package com.github.enerccio.joi.domain.chat.turn.impl;
 
+import com.github.enerccio.joi.domain.settings.CoreFeatures;
 import com.github.enerccio.joi.domain.chat.ToolUsage;
 import com.github.enerccio.joi.domain.chat.turn.TurnController;
 import com.github.enerccio.joi.domain.chat.turn.TurnEvents;
@@ -40,6 +41,8 @@ public class StoreStep extends TurnStepBase {
 
     @Autowired
     private ChatImageService chatImageService;
+    @Autowired
+    private CoreFeatures features;
 
     @Override
     protected void onStep(TurnController controller) throws Exception {
@@ -47,10 +50,14 @@ public class StoreStep extends TurnStepBase {
             Date sent = controller.getSent();
             ChatMessage message = new ChatMessage();
             message.setJoi(controller.getJoi());
+            message.setConversation(controller.getInput().conversation());
             message.setType(controller.getInput().isEvent() ? ChatMessageType.EVENT : ChatMessageType.USER);
             message.setEventKind(controller.getInput().eventKind());
             message.setSentAt(sent);
             message.setInput(PayloadStep.inputText(controller));
+            if (features.keepsSentMessages() && controller.getProperties().get(TurnProperties.ADDITION) instanceof String addition) {
+                message.setAddition(addition);
+            }
             message.setNode(StringUtils.defaultIfBlank(controller.getInput().node(), null));
             message.setResponse(StringUtils.defaultString(controller.getReply()));
             message.setResponseReasoning(StringUtils.defaultIfBlank(controller.getReasoning(), null));

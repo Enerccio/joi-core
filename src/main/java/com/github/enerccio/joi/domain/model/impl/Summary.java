@@ -25,6 +25,12 @@ public class Summary extends ExtendableEntity {
     @CleanupReference(Policy.OWNED_BY)
     private Joi joi;
 
+    /** The conversation it belongs to, null for the only one of the character. */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "conversation_id")
+    @CleanupReference(Policy.OWNED_BY)
+    private Conversation conversation;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 16)
     private SummaryType summaryType = SummaryType.DAY;
@@ -97,6 +103,14 @@ public class Summary extends ExtendableEntity {
     @ExtendedAttribute
     @Transient
     private String modelUsed;
+
+    public Conversation getConversation() {
+        return conversation;
+    }
+
+    public void setConversation(Conversation conversation) {
+        this.conversation = conversation;
+    }
 
     public Joi getJoi() {
         return joi;

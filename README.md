@@ -40,7 +40,8 @@ An application on the core is a WAR that brings:
 - **its name:** `META-INF/build-info/build-info.properties`, read by the platform;
 - **the build:** the AspectJ, Vaadin and WAR plugins, as in Joi's `joi-server/pom.xml`.
 
-What it adds to the core are beans of the core's interfaces (`FeaturesProvider` (no privacy mode, one model for everything), `TurnToolProvider`, `EventSink`, `CharacterStage`, `ConversationHold`, `PromptFieldContributor`, the
+What it adds to the core are beans of the core's interfaces (`FeaturesProvider` (no privacy mode, one model for everything, sent messages kept as they were), `ConversationContext` (several conversations of
+a character: with whom, with which memories, with a body or not, and time counted in days of a story), `TurnToolProvider`, `EventSink`, `CharacterStage`, `ConversationHold`, `PromptFieldContributor`, the
 contributors of tabs and settings, `JoiApiRoute`, ...), found by their type. The whole list, and each part in detail, is on the page
 [The core](https://github.com/Enerccio/Joi/blob/master/manual/developer/core.md) of Joi's developer manual.
 

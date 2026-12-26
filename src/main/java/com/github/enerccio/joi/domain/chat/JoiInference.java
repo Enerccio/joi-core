@@ -1,5 +1,6 @@
 package com.github.enerccio.joi.domain.chat;
 
+import com.github.enerccio.joi.domain.model.impl.Conversation;
 import com.github.enerccio.joi.domain.model.impl.Joi;
 import com.github.enerccio.llm.commons.domain.model.impl.AI;
 import com.github.enerccio.llm.commons.domain.service.InferenceSession;
@@ -43,6 +44,15 @@ public final class JoiInference {
      */
     public static InferenceSession open(String action, Joi joi, AI ai) {
         return InferenceSession.open(action, scope(joi, ai));
+    }
+
+    /** The same for one of her conversations, each with a cache of its own; null for the only one. */
+    public static InferenceSession open(String action, Joi joi, Conversation conversation, AI ai) {
+        return InferenceSession.open(action, scope(joi, conversation, ai));
+    }
+
+    static String scope(Joi joi, Conversation conversation, AI ai) {
+        return scope(joi, ai) + (conversation == null ? "" : "/conversation:" + conversation.getUuid());
     }
 
     /** The scope of the session: the assistant and the model, so neither shares a cache with another. */

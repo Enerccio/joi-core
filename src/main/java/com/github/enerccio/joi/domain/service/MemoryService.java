@@ -41,6 +41,10 @@ public interface MemoryService extends ExtendableService<Memory, MemoryRepositor
      */
     Memory remember(Joi joi, String name, String text, String keywords, MemoryImportance importance, boolean privateMode) throws Exception;
 
+    /** The same, made in conversations of the scope, which alone recall it; null for a memory every conversation recalls. */
+    Memory remember(Joi joi, String name, String text, String keywords, MemoryImportance importance, boolean privateMode, String scope)
+            throws Exception;
+
     /**
      * Her memories that fit the words, the best first ({@code recall}): a memory scores by the words of the query found
      * in its keywords, its name and its text, the keywords counting most.
@@ -52,6 +56,9 @@ public interface MemoryService extends ExtendableService<Memory, MemoryRepositor
     /** {@link #search(Joi, String, int)}; the private memories left out unless {@code withPrivate} (the model is private). */
     List<Memory> search(Joi joi, String query, int limit, boolean withPrivate) throws Exception;
 
+    /** The same for a conversation of the scope ({@link Memory#seenIn}), null for all her memories. */
+    List<Memory> search(Joi joi, String query, int limit, boolean withPrivate, String scope) throws Exception;
+
     /**
      * The memories in her system prompt ({@code {{#memories}}}): the important ones, always, at most {@code limit}, one
      * line each. They do not depend on what was said, so the system prompt is the same from turn to turn (the model's
@@ -62,6 +69,9 @@ public interface MemoryService extends ExtendableService<Memory, MemoryRepositor
     /** {@link #important(Joi, int)}; the private memories left out unless {@code withPrivate} (the model is private). */
     String important(Joi joi, int limit, boolean withPrivate) throws Exception;
 
+    /** The same for a conversation of the scope ({@link Memory#seenIn}), null for all her memories. */
+    String important(Joi joi, int limit, boolean withPrivate, String scope) throws Exception;
+
     /**
      * The memories that fit what was said, for the message ({@code RECALLED_MEMORIES}): the ones with a keyword in the
      * words said, the important ones left out (they are in her system prompt), at most {@code limit}, one line each.
@@ -71,6 +81,9 @@ public interface MemoryService extends ExtendableService<Memory, MemoryRepositor
 
     /** {@link #recalled(Joi, String, int)}; the private memories left out unless {@code withPrivate} (the model is private). */
     String recalled(Joi joi, String said, int limit, boolean withPrivate) throws Exception;
+
+    /** The same for a conversation of the scope ({@link Memory#seenIn}), null for all her memories. */
+    String recalled(Joi joi, String said, int limit, boolean withPrivate, String scope) throws Exception;
 
     /**
      * Deletes her memories (soft); an id that isn't one of hers is skipped.

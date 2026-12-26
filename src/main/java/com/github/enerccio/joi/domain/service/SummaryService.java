@@ -1,6 +1,7 @@
 package com.github.enerccio.joi.domain.service;
 
 import com.github.enerccio.joi.domain.memory.SummaryCoverage;
+import com.github.enerccio.joi.domain.model.impl.Conversation;
 import com.github.enerccio.joi.domain.model.impl.Joi;
 import com.github.enerccio.joi.domain.model.impl.Summary;
 import com.github.enerccio.joi.domain.repository.SummaryRepository;
@@ -16,8 +17,14 @@ public interface SummaryService extends ExtendableService<Summary, SummaryReposi
     /** The summaries whose time overlaps {@code [from, to)}, by start. */
     List<Summary> findOverlapping(Joi joi, Date from, Date to) throws Exception;
 
+    /** The same of one of her conversations, null for the only one. */
+    List<Summary> findOverlapping(Joi joi, Conversation conversation, Date from, Date to) throws Exception;
+
     /** All the summaries of the assistant, oldest first. */
     List<Summary> findAllOf(Joi joi) throws Exception;
+
+    /** The same of one of her conversations, null for the only one. */
+    List<Summary> findAllOf(Joi joi, Conversation conversation) throws Exception;
 
     /**
      * Where the lane of the model's summaries is: the queue they wait in and how many of them run at once. A model that takes a
@@ -32,6 +39,9 @@ public interface SummaryService extends ExtendableService<Summary, SummaryReposi
 
     /** The summaries a prompt shows of {@code [from, to)}: the overlapping ones no longer one covers ({@link SummaryCoverage}), oldest first. */
     List<Summary> findForPrompt(Joi joi, Date from, Date to) throws Exception;
+
+    /** The same of one of her conversations, null for the only one. */
+    List<Summary> findForPrompt(Joi joi, Conversation conversation, Date from, Date to) throws Exception;
 
     /**
      * The user's edit of the texts of a summary of the assistant: the public one (what an external model reads) and the full one (what a

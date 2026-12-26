@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- The application of ConversationsTest: its characters have several conversations, count their days, and keep sent messages as they were. -->
+<beans xmlns="http://www.springframework.org/schema/beans"
+       xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xsi:schemaLocation="http://www.springframework.org/schema/beans http://www.springframework.org/schema/beans/spring-beans.xsd">
+
+    <import resource="classpath:META-INF/spring/roleplay-application-config.xml" />
+
+    <bean class="com.github.enerccio.joi.ConversationsTest$Several" />
+    <bean class="com.github.enerccio.joi.ConversationsTest$Keeps" />
+
+</beans>

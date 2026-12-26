@@ -1,5 +1,6 @@
 package com.github.enerccio.joi.domain.chat;
 
+import com.github.enerccio.joi.domain.model.impl.Conversation;
 import com.github.enerccio.joi.defaults.JoiDefaults;
 import com.github.enerccio.joi.domain.chat.turn.*;
 import com.github.enerccio.llm.commons.domain.service.job.JobStatus;
@@ -86,13 +87,20 @@ public class ChatServiceImpl implements ChatService, InitializingBean, Disposabl
     @Autowired
     private TurnToolProviders toolProviders;
 
+    /** A conversation of an assistant, by the ids; the conversation is null for the only one. */
+    private record Place(Long joi, Long conversation) {
+        static Place of(Joi joi, Conversation conversation) {
+            return new Place(joi.getId(), Conversation.idOf(conversation));
+        }
+    }
+
     private List<TurnStep> installedSteps = List.of();
     private final Map<TurnStepType, TurnStep> steps = new EnumMap<>(TurnStepType.class);
     private final Map<TurnEvents, List<TurnEvent>> listeners = new ConcurrentHashMap<>();
     private final Map<TurnEvents, List<TurnObserver>> observers = new ConcurrentHashMap<>();
     /** The end of the last turn of each assistant: the next one starts after it. */
     private final Map<Long, CompletableFuture<Void>> lastTurns = new HashMap<>();
-    private final Map<Long, List<Feed>> feeds = new ConcurrentHashMap<>();
+    private final Map<Place, List<Feed>> feeds = new ConcurrentHashMap<>();
     /** The turns that wait or run now, for the page of the jobs. */
     private final java.util.Set<TurnEngine> running = ConcurrentHashMap.newKeySet();
     private final List<java.util.function.Consumer<ChatMessage>> logWatchers = new CopyOnWriteArrayList<>();
@@ -141,21 +149,32 @@ public class ChatServiceImpl implements ChatService, InitializingBean, Disposabl
 
     @Override
     public Registration watch(Joi joi, Feed feed) {
-        List<Feed> list = feeds.computeIfAbsent(joi.getId(), _ -> new CopyOnWriteArrayList<>());
+        return watch(joi, null, feed);
+    }
+
+    @Override
+    public Registration watch(Joi joi, Conversation conversation, Feed feed) {
+        List<Feed> list = feeds.computeIfAbsent(Place.of(joi, conversation), _ -> new CopyOnWriteArrayList<>());
         list.add(feed);
         return () -> list.remove(feed);
     }
 
     @Override
     public ChatMessage log(Joi joi, String kind, String text) throws Exception {
+        return log(joi, null, kind, text);
+    }
+
+    @Override
+    public ChatMessage log(Joi joi, Conversation conversation, String kind, String text) throws Exception {
         ChatMessage message = new ChatMessage();
         message.setJoi(joi);
+        message.setConversation(conversation);
         message.setType(ChatMessageType.LOG);
         message.setSentAt(AppClock.now());
         message.setEventKind(kind);
         message.setInput(text);
         ChatMessage saved = chatMessageService.save(message);
-        tell(joi.getId(), feed -> feed.logged(saved));
+        tell(Place.of(joi, conversation), feed -> feed.logged(saved));
         for (java.util.function.Consumer<ChatMessage> watcher : logWatchers) {
             try {
                 watcher.accept(saved);
@@ -174,11 +193,11 @@ public class ChatServiceImpl implements ChatService, InitializingBean, Disposabl
 
     @Override
     public void voiced(ChatMessage message) {
-        tell(message.getJoi().getId(), feed -> feed.voiced(message));
+        tell(Place.of(message.getJoi(), message.getConversation()), feed -> feed.voiced(message));
     }
 
-    private void tell(Long joi, java.util.function.Consumer<Feed> what) {
-        for (Feed feed : feeds.getOrDefault(joi, List.of())) {
+    private void tell(Place place, java.util.function.Consumer<Feed> what) {
+        for (Feed feed : feeds.getOrDefault(place, List.of())) {
             try {
                 what.accept(feed);
             } catch (Exception e) {
@@ -218,6 +237,11 @@ public class ChatServiceImpl implements ChatService, InitializingBean, Disposabl
         if (input == null || (StringUtils.isBlank(input.text()) && input.images().isEmpty())) {
             throw new IllegalArgumentException("There is nothing to say");
         }
+        Conversation conversation = input.conversation();
+        if (conversation != null && !conversation.getJoi().getId().equals(joi.getId())) {
+            throw new IllegalArgumentException("The conversation is of another assistant");
+        }
+        Place place = Place.of(joi, conversation);
         AI ai = chatModel(joi);
         if (ai == null) {
             throw new NoModelException(joiService.name(joi) + " has no chat model: choose one in her About tab or in User Settings");
@@ -230,7 +254,7 @@ public class ChatServiceImpl implements ChatService, InitializingBean, Disposabl
                 new TurnInput(StringUtils.defaultString(input.text()).strip(), StringUtils.defaultIfBlank(input.node(), null), input.speak(),
                         input.pieces(), StringUtils.defaultIfBlank(input.eventKind(), null), images,
                         // a turn from no node is in the profile she was in last
-                        input.profile() != null ? input.profile() : profileService.last(joi)),
+                        input.profile() != null ? input.profile() : profileService.last(joi), conversation),
                 listener == null ? new Listener() {
                 } : listener, RequestContextHolder.getRequestAttributes());
         running.add(engine);
@@ -244,10 +268,10 @@ public class ChatServiceImpl implements ChatService, InitializingBean, Disposabl
                 engine.token.cancel();
             }
         });
-        tell(joi.getId(), feed -> feed.queued(engine.runId, engine.input, engine.sent));
+        tell(place, feed -> feed.queued(engine.runId, engine.input, engine.sent));
         engine.ended.whenComplete((_, _) -> {
             if (engine.told.compareAndSet(false, true)) {
-                tell(joi.getId(), feed -> feed.finished(engine.runId, null));
+                tell(place, feed -> feed.finished(engine.runId, null));
             }
         });
         before.whenCompleteAsync((_, _) -> engine.start(), executor);
@@ -530,6 +554,8 @@ public class ChatServiceImpl implements ChatService, InitializingBean, Disposabl
         private final Map<String, Object> properties = Collections.synchronizedMap(new HashMap<>());
         private volatile AI ai;
         private final TurnInput input;
+        /** Whose watchers are told of the turn. */
+        private final Place place;
         private final Listener listener;
         private final RequestAttributes requestAttributes;
         private final CancellationToken token = new CancellationToken();
@@ -572,6 +598,7 @@ public class ChatServiceImpl implements ChatService, InitializingBean, Disposabl
             this.joi = joi;
             this.ai = ai;
             this.input = input;
+            this.place = Place.of(joi, input.conversation());
             this.listener = new Watched(listener);
             this.requestAttributes = requestAttributes;
             this.job = new TurnJob(label(joi));
@@ -585,7 +612,7 @@ public class ChatServiceImpl implements ChatService, InitializingBean, Disposabl
 
         void start() {
             started = true;
-            tell(joi.getId(), feed -> feed.started(runId));
+            tell(place, feed -> feed.started(runId));
             executeStep();
         }
 
@@ -599,13 +626,13 @@ public class ChatServiceImpl implements ChatService, InitializingBean, Disposabl
 
             @Override
             public void onReasoning(String delta) throws Exception {
-                tell(joi.getId(), feed -> feed.reasoning(runId, delta));
+                tell(place, feed -> feed.reasoning(runId, delta));
                 inner.onReasoning(delta);
             }
 
             @Override
             public void onText(String delta) throws Exception {
-                tell(joi.getId(), feed -> feed.text(runId, delta));
+                tell(place, feed -> feed.text(runId, delta));
                 inner.onText(delta);
             }
 
@@ -621,7 +648,7 @@ public class ChatServiceImpl implements ChatService, InitializingBean, Disposabl
 
             @Override
             public void onToolStart(String name, String arguments) throws Exception {
-                tell(joi.getId(), feed -> feed.tool(runId, name));
+                tell(place, feed -> feed.tool(runId, name));
                 inner.onToolStart(name, arguments);
             }
 
@@ -722,7 +749,7 @@ public class ChatServiceImpl implements ChatService, InitializingBean, Disposabl
         /** Tells the conversation why a turn that is kept ends here: a note, not for the model (the clients get it as a `log` frame). */
         private void noteFailure() {
             try {
-                ChatServiceImpl.this.log(joi, "turn.failed", "Her turn failed after she had answered in part, what she said and did is kept: "
+                ChatServiceImpl.this.log(joi, input.conversation(), "turn.failed", "Her turn failed after she had answered in part, what she said and did is kept: "
                         + StringUtils.defaultIfBlank(failure.getMessage(), failure.getClass().getSimpleName()));
             } catch (Exception e) {
                 log.warn("The note of a failed turn was not written: {}", e.getMessage());
@@ -925,7 +952,7 @@ public class ChatServiceImpl implements ChatService, InitializingBean, Disposabl
         public void setMessage(ChatMessage message) {
             this.message = message;
             if (message != null && told.compareAndSet(false, true)) {
-                tell(joi.getId(), feed -> feed.finished(runId, message));
+                tell(place, feed -> feed.finished(runId, message));
             }
         }
 

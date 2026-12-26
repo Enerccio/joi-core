@@ -1,5 +1,6 @@
 package com.github.enerccio.joi.domain.chat;
 
+import com.github.enerccio.joi.domain.summary.SummaryText;
 import com.github.enerccio.joi.domain.model.impl.Joi;
 import com.github.enerccio.joi.domain.persona.JoiPromptField;
 import com.github.enerccio.joi.domain.service.PersonaService;
@@ -66,15 +67,20 @@ public final class MessageStamps {
     /**
      * The text of the message as it goes into the prompt: the line of its time, then the text.
      *
+     * @param user  the name behind {@code {{user}}} in the conversation
+     * @param words how her time is said, for {@code {{moment}}}
      * @param force the line is there whatever the rule says (the first message of the prompt: she must know the day)
      */
-    public static String stamped(PersonaService persona, Joi joi, String text, Date sent, Date previous, boolean force) throws Exception {
+    public static String stamped(PersonaService persona, Joi joi, String text, Date sent, Date previous, boolean force, String user,
+                                 SummaryText words) throws Exception {
         ZoneId zone = AppClock.INSTANCE.getZone();
         if (sent == null || !force && !due(sent, previous, zone)) {
             return text;
         }
         MessageStampTemplateData data = new MessageStampTemplateData();
         data.setGap(gap(sent, previous));
+        data.setMoment(words.moment(minute(sent)));
+        data.talkingTo(user);
         // {{weekday}}, {{date}} and {{time}} are the moment the message was sent
         data.templateContext().setClock(Clock.fixed(sent.toInstant().truncatedTo(ChronoUnit.MINUTES), zone));
         String line = persona.render(joi, JoiPromptField.MESSAGE_STAMP, data);

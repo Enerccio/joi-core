@@ -1,6 +1,7 @@
 package com.github.enerccio.joi.domain.service.impl;
 
 import com.github.enerccio.joi.domain.model.impl.ChatMessage;
+import com.github.enerccio.joi.domain.model.impl.Conversation;
 import com.github.enerccio.joi.domain.model.impl.Joi;
 import com.github.enerccio.joi.domain.repository.ChatMessageRepository;
 import com.github.enerccio.joi.domain.service.ChatMessageService;
@@ -80,25 +81,49 @@ public class ChatMessageServiceImpl extends ExtendableServiceImpl<ChatMessage, C
     @Override
     @CommonTxReadOnly
     public List<ChatMessage> findBetween(Joi joi, Date from, Date to) throws Exception {
-        return getRepository().findBetween(joi, from, to);
+        return findBetween(joi, null, from, to);
+    }
+
+    @Override
+    @CommonTxReadOnly
+    public List<ChatMessage> findBetween(Joi joi, Conversation conversation, Date from, Date to) throws Exception {
+        return getRepository().findBetween(joi, conversation, from, to);
     }
 
     @Override
     @CommonTxReadOnly
     public List<ChatMessage> findLatest(Joi joi, int limit) throws Exception {
-        return getRepository().findLatest(joi, limit);
+        return findLatest(joi, null, limit);
+    }
+
+    @Override
+    @CommonTxReadOnly
+    public List<ChatMessage> findLatest(Joi joi, Conversation conversation, int limit) throws Exception {
+        return getRepository().findLatest(joi, conversation, limit);
     }
 
     @Override
     @CommonTxReadOnly
     public List<ChatMessage> findLatestExchanges(Joi joi, int limit) throws Exception {
-        return getRepository().findLatestExchanges(joi, limit);
+        return findLatestExchanges(joi, null, limit);
+    }
+
+    @Override
+    @CommonTxReadOnly
+    public List<ChatMessage> findLatestExchanges(Joi joi, Conversation conversation, int limit) throws Exception {
+        return getRepository().findLatestExchanges(joi, conversation, limit);
     }
 
     @Override
     @CommonTxReadOnly
     public List<ChatMessage> findLatestExchangesSince(Joi joi, Date since, int limit) throws Exception {
-        return getRepository().findLatestExchangesSince(joi, since, limit);
+        return findLatestExchangesSince(joi, null, since, limit);
+    }
+
+    @Override
+    @CommonTxReadOnly
+    public List<ChatMessage> findLatestExchangesSince(Joi joi, Conversation conversation, Date since, int limit) throws Exception {
+        return getRepository().findLatestExchangesSince(joi, conversation, since, limit);
     }
 
     @Override

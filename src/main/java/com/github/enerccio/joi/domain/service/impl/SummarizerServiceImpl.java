@@ -1,5 +1,8 @@
 package com.github.enerccio.joi.domain.service.impl;
 
+import com.github.enerccio.joi.domain.service.ConversationService;
+import com.github.enerccio.joi.domain.conversation.Conversations;
+import com.github.enerccio.joi.domain.model.impl.Conversation;
 import com.github.enerccio.joi.domain.chat.ResultBlocks;
 import com.github.enerccio.joi.domain.chat.PrivacyNotes;
 import com.github.enerccio.joi.domain.service.PrivacyService;
@@ -128,6 +131,10 @@ public class SummarizerServiceImpl implements SummarizerService, InitializingBea
     private User currentUser;
     @Autowired
     private PrivacyService privacyService;
+    @Autowired
+    private Conversations conversations;
+    @Autowired
+    private ConversationService conversationService;
 
     private final ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
     private final SummaryQueue queue = new SummaryQueue(executor);
@@ -157,9 +164,10 @@ public class SummarizerServiceImpl implements SummarizerService, InitializingBea
                 if (joi != null) {
                     User owner = userService.find(currentUser.getId());
                     Long id = joi.getId();
+                    Conversation conversation = observation.getInput().conversation();
                     executor.execute(() -> inScope(owner, () -> {
                         try {
-                            check(joiService.find(id));
+                            check(joiService.find(id), conversation);
                         } catch (Exception e) {
                             log.warn("The summaries of the assistant were not looked at: {}", e.getMessage());
                         }
@@ -201,14 +209,24 @@ public class SummarizerServiceImpl implements SummarizerService, InitializingBea
 
     @Override
     public Date coveredUpTo(Joi joi) throws Exception {
-        Instant upTo = SummaryPlan.coveredUpTo(covers(summaryService.findAllOf(joi)));
+        return coveredUpTo(joi, null);
+    }
+
+    @Override
+    public Date coveredUpTo(Joi joi, Conversation conversation) throws Exception {
+        Instant upTo = SummaryPlan.coveredUpTo(covers(summaryService.findAllOf(joi, conversation)));
         return upTo == Instant.MIN ? EPOCH : Date.from(upTo);
     }
 
     @Override
     public String prompt(Joi joi, boolean full) throws Exception {
-        SummaryText text = new SummaryText(days(joi, personaService.getUserSetting()));
-        List<SummaryText.Entry> entries = summaryService.findForPrompt(joi, EPOCH, FAR).stream()
+        return prompt(joi, null, full);
+    }
+
+    @Override
+    public String prompt(Joi joi, Conversation conversation, boolean full) throws Exception {
+        SummaryText text = new SummaryText(conversations.days(joi));
+        List<SummaryText.Entry> entries = summaryService.findForPrompt(joi, conversation, EPOCH, FAR).stream()
                 .filter(s -> s.getSummaryType() != SummaryType.ROLLING || StringUtils.isNotBlank(s.text(full)))
                 .map(s -> new SummaryText.Entry(s.getSummaryType(), s.isPartial(), s.getCoverFrom().toInstant(), s.getCoverTo().toInstant(), s.text(full)))
                 .toList();
@@ -218,14 +236,14 @@ public class SummarizerServiceImpl implements SummarizerService, InitializingBea
 
     @Override
     public String period(Joi joi, Summary summary) throws Exception {
-        return new SummaryText(days(joi, personaService.getUserSetting())).period(summary.getSummaryType(), summary.isPartial(),
+        return new SummaryText(conversations.days(joi)).period(summary.getSummaryType(), summary.isPartial(),
                 summary.getCoverFrom().toInstant(), summary.getCoverTo().toInstant());
     }
 
     @Override
     public List<ChatMessage> rangeUpTo(Joi joi, ChatMessage last) throws Exception {
         requireOwn(joi);
-        return chatMessageService.findBetween(joi, coveredUpTo(joi), new Date(last.getSentAt().getTime() + 1));
+        return chatMessageService.findBetween(joi, last.getConversation(), coveredUpTo(joi, last.getConversation()), new Date(last.getSentAt().getTime() + 1));
     }
 
     @Override
@@ -238,7 +256,7 @@ public class SummarizerServiceImpl implements SummarizerService, InitializingBea
         if (ai == null) {
             throw new IllegalStateException("There is no model to write the summary: choose a summary, auxiliary, deep reasoning or chat model");
         }
-        submit(joi, ai, new SummaryPlan.Job(Kind.MANUAL, null, last.getSentAt().toInstant()));
+        submit(joi, last.getConversation(), ai, new SummaryPlan.Job(Kind.MANUAL, null, last.getSentAt().toInstant()));
     }
 
     @Override
@@ -322,6 +340,20 @@ public class SummarizerServiceImpl implements SummarizerService, InitializingBea
     @Override
     public void check(Joi joi) {
         try {
+            check(joi, null);
+            if (joi != null && joi.getId() != null) {
+                for (Conversation conversation : conversationService.findAllOf(joi)) {
+                    check(joi, conversation);
+                }
+            }
+        } catch (Exception e) {
+            log.warn("The summaries of the assistant were not looked at: {}", e.getMessage(), e);
+        }
+    }
+
+    /** Looks at one of her conversations and queues what is due in it. */
+    private void check(Joi joi, Conversation conversation) {
+        try {
             Joi stored = joi == null || joi.getId() == null ? null : joiService.find(joi.getId());
             if (stored == null || stored.isDeleted()) {
                 return;
@@ -331,11 +363,11 @@ public class SummarizerServiceImpl implements SummarizerService, InitializingBea
                 return;
             }
             Config config = config(stored);
-            State state = state(stored, config);
+            State state = state(stored, conversation, config);
             List<SummaryPlan.Job> due = SummaryPlan.plan(AppClock.now().toInstant(), config.settings(), config.days(), state.covers(),
                     state.units(), waiting(stored));
             for (SummaryPlan.Job job : due) {
-                submit(stored, ai, job);
+                submit(stored, conversation, ai, job);
             }
         } catch (Exception e) {
             log.warn("The summaries of the assistant were not looked at: {}", e.getMessage(), e);
@@ -365,19 +397,22 @@ public class SummarizerServiceImpl implements SummarizerService, InitializingBea
         return settled;
     }
 
-    private void submit(Joi joi, AI ai, SummaryPlan.Job job) throws Exception {
+    private void submit(Joi joi, Conversation conversation, AI ai, SummaryPlan.Job job) throws Exception {
         Lane lane = summaryService.lane(ai);
-        queue.submit(lane.key(), lane.limit(), new Queued(joi.getId(), currentUser.getId(), job));
+        queue.submit(lane.key(), lane.limit(), new Queued(joi.getId(), Conversation.idOf(conversation), currentUser.getId(), job));
     }
 
     /** A job in the queue: it runs in the request scope of the assistant's user. */
     private final class Queued implements SummaryQueue.Job {
         private final Long joiId;
+        /** Null for the only conversation. */
+        private final Long conversationId;
         private final Long ownerId;
         private final SummaryPlan.Job job;
 
-        Queued(Long joiId, Long ownerId, SummaryPlan.Job job) {
+        Queued(Long joiId, Long conversationId, Long ownerId, SummaryPlan.Job job) {
             this.joiId = joiId;
+            this.conversationId = conversationId;
             this.ownerId = ownerId;
             this.job = job;
         }
@@ -399,7 +434,7 @@ public class SummarizerServiceImpl implements SummarizerService, InitializingBea
 
         @Override
         public String key() {
-            return job.key();
+            return (conversationId == null ? "" : conversationId + ":") + job.key();
         }
 
         @Override
@@ -410,7 +445,7 @@ public class SummarizerServiceImpl implements SummarizerService, InitializingBea
             }
             try (ApiRequestAttributes attributes = new ApiRequestAttributes(owner, new SessionPoint());
                  InRequestScope _ = new InRequestScope(attributes)) {
-                JoiJobs.run(JoiJobs.SUMMARY, label(joiId, job), JobCallType.LLM, () -> execute(joiId, job));
+                JoiJobs.run(JoiJobs.SUMMARY, label(joiId, job), JobCallType.LLM, () -> execute(joiId, conversationId, job));
             }
         }
     }
@@ -452,7 +487,7 @@ public class SummarizerServiceImpl implements SummarizerService, InitializingBea
                 time(StringUtils.defaultIfBlank(joi.getWeeklySummaryTime(), setting.getWeeklySummaryTime()), JoiDefaults.SUMMARY_TIME),
                 time(StringUtils.defaultIfBlank(joi.getMonthlySummaryTime(), setting.getMonthlySummaryTime()), JoiDefaults.SUMMARY_TIME),
                 time(StringUtils.defaultIfBlank(joi.getYearlySummaryTime(), setting.getYearlySummaryTime()), JoiDefaults.SUMMARY_TIME));
-        SummaryDays days = days(joi, setting);
+        SummaryDays days = conversations.days(joi);
         return new Config(settings, days, new SummaryText(days));
     }
 
@@ -476,12 +511,6 @@ public class SummarizerServiceImpl implements SummarizerService, InitializingBea
         return Math.clamp(percent, 1, JoiDefaults.HISTORY_SUMMARY_MAX_PERCENT);
     }
 
-    /** Her day: it begins at her day boundary (hers, the user's, the default) in the server's zone. */
-    private static SummaryDays days(Joi joi, JoiUserSetting setting) {
-        LocalTime boundary = time(StringUtils.defaultIfBlank(joi.getDayBoundary(), setting.getDayBoundary()), JoiDefaults.DAY_BOUNDARY);
-        return new SummaryDays(boundary, AppClock.INSTANCE.getZone());
-    }
-
     private static <T> T first(T own, T ofUser, T fallback) {
         return own != null ? own : ofUser != null ? ofUser : fallback;
     }
@@ -494,15 +523,15 @@ public class SummarizerServiceImpl implements SummarizerService, InitializingBea
         }
     }
 
-    private State state(Joi joi, Config config) throws Exception {
-        List<Summary> summaries = summaryService.findAllOf(joi);
+    private State state(Joi joi, Conversation conversation, Config config) throws Exception {
+        List<Summary> summaries = summaryService.findAllOf(joi, conversation);
         List<Cover> covers = covers(summaries);
         Instant upTo = SummaryPlan.coveredUpTo(covers);
         List<ChatMessage> messages = List.of();
         Date last = chatMessageService.findLastSentAt(List.of(joi)).get(joi.getId());
         // a conversation that is summarized to its end is not read again every minute
         if (last != null && (upTo == Instant.MIN || !last.toInstant().isBefore(upTo))) {
-            messages = chatMessageService.findBetween(joi, upTo == Instant.MIN ? EPOCH : Date.from(upTo), FAR);
+            messages = chatMessageService.findBetween(joi, conversation, upTo == Instant.MIN ? EPOCH : Date.from(upTo), FAR);
         }
         List<Unit> units = messages.stream().map(m -> new Unit(m.getSentAt().toInstant(), tokens(m), NOISE.equals(m.getEventKind()))).toList();
         return new State(summaries, covers, messages, units);
@@ -545,9 +574,10 @@ public class SummarizerServiceImpl implements SummarizerService, InitializingBea
     // a job
     // ----------------------------------------------------------------------------------------------------------------
 
-    private void execute(Long joiId, SummaryPlan.Job job) throws Exception {
+    private void execute(Long joiId, Long conversationId, SummaryPlan.Job job) throws Exception {
         Joi joi = joiService.find(joiId);
-        if (joi == null || joi.isDeleted()) {
+        Conversation conversation = conversationId == null ? null : conversationService.find(conversationId);
+        if (joi == null || joi.isDeleted() || conversationId != null && (conversation == null || conversation.isDeleted())) {
             return;
         }
         awaitIdle(joi);
@@ -555,12 +585,12 @@ public class SummarizerServiceImpl implements SummarizerService, InitializingBea
         ReentrantLock lock = lock(joiId);
         lock.lock();
         try {
-            Made made = make(joi, job);
+            Made made = make(joi, conversation, job);
             if (made == null) {
                 return;
             }
             for (Summary summary : made.summaries()) {
-                tell(joi, made.config(), summary);
+                tell(joi, conversation, made.config(), summary);
             }
         } finally {
             lock.unlock();
@@ -577,9 +607,9 @@ public class SummarizerServiceImpl implements SummarizerService, InitializingBea
     }
 
     /** Writes the summaries of the job; null when it is not due any more. */
-    private Made make(Joi joi, SummaryPlan.Job job) throws Exception {
+    private Made make(Joi joi, Conversation conversation, SummaryPlan.Job job) throws Exception {
         Config config = config(joi);
-        State state = state(joi, config);
+        State state = state(joi, conversation, config);
         if (job.kind() != Kind.MANUAL && job.kind() != Kind.CONTEXT) {
             // what was due when it was queued may not be now: the user wrote again, a task was started, it was summarized already
             boolean due = SummaryPlan.plan(AppClock.now().toInstant(), config.settings(), config.days(), state.covers(), state.units(),
@@ -597,7 +627,7 @@ public class SummarizerServiceImpl implements SummarizerService, InitializingBea
             throw new IllegalStateException("There is no model to write the summary");
         }
         InferenceService service = inferenceServices.forAIOrThrow(ai);
-        Work work = new Work(joi, ai, service, config, state);
+        Work work = new Work(joi, conversation, ai, service, config, state);
         List<Summary> told;
         // its own cache key, so a summary does not take the cache of her conversation
         try (InferenceSession _ = JoiInference.open(JoiInference.SUMMARIZE, joi, ai)) {
@@ -614,6 +644,11 @@ public class SummarizerServiceImpl implements SummarizerService, InitializingBea
 
     @Override
     public CompletableFuture<List<String>> makeRoom(Joi joi) {
+        return makeRoom(joi, null);
+    }
+
+    @Override
+    public CompletableFuture<List<String>> makeRoom(Joi joi, Conversation conversation) {
         CompletableFuture<List<String>> made = new CompletableFuture<>();
         Long joiId = joi == null ? null : joi.getId();
         User owner;
@@ -641,10 +676,10 @@ public class SummarizerServiceImpl implements SummarizerService, InitializingBea
                     ReentrantLock lock = lock(joiId);
                     lock.lock();
                     try {
-                        Made written = make(stored, job);
+                        Made written = make(stored, conversation, job);
                         List<String> events = new ArrayList<>();
                         for (Summary summary : written == null ? List.<Summary>of() : written.summaries()) {
-                            events.add(eventText(stored, written.config(), summary));
+                            events.add(eventText(stored, conversation, written.config(), summary));
                         }
                         made.complete(events);
                     } finally {
@@ -671,6 +706,8 @@ public class SummarizerServiceImpl implements SummarizerService, InitializingBea
     /** The work of one job: the model it writes with and what it read. */
     private final class Work {
         private final Joi joi;
+        /** Null for the only one. */
+        private final Conversation conversation;
         private final AI ai;
         private final InferenceService service;
         private final Config config;
@@ -680,8 +717,9 @@ public class SummarizerServiceImpl implements SummarizerService, InitializingBea
         private AI privateAi;
         private boolean privateLooked;
 
-        Work(Joi joi, AI ai, InferenceService service, Config config, State state) {
+        Work(Joi joi, Conversation conversation, AI ai, InferenceService service, Config config, State state) {
             this.joi = joi;
+            this.conversation = conversation;
             this.ai = ai;
             this.service = service;
             this.config = config;
@@ -812,7 +850,7 @@ public class SummarizerServiceImpl implements SummarizerService, InitializingBea
         private Summary summarizeMessages(List<ChatMessage> messages, String origin) throws Exception {
             Instant from = messages.getFirst().getSentAt().toInstant();
             Instant last = messages.getLast().getSentAt().toInstant();
-            SummaryTemplateData data = new SummaryTemplateData();
+            SummaryTemplateData data = conversations.named(new SummaryTemplateData(), joi, conversation);
             data.setSpan(config.text().span(from, last));
             data.setConversation(transcript(messages.stream().<PrivacyNotes.Piece>map(PrivacyNotes.Said::new).toList()));
             boolean secret = PrivacyNotes.anyPrivate(messages);
@@ -835,6 +873,7 @@ public class SummarizerServiceImpl implements SummarizerService, InitializingBea
             }
             Summary summary = new Summary();
             summary.setJoi(joi);
+            summary.setConversation(conversation);
             summary.setSummaryType(SummaryType.DAY);
             summary.setCoverFrom(Date.from(from));
             summary.setCoverTo(Date.from(last.plusMillis(1)));
@@ -848,7 +887,7 @@ public class SummarizerServiceImpl implements SummarizerService, InitializingBea
         /** The conversation as the summary prompt reads it; a run of private messages left out is its notes. */
         private String transcript(List<PrivacyNotes.Piece> pieces) throws Exception {
             String character = joiService.name(joi);
-            String user = StringUtils.defaultIfBlank(joi.getUserName(), personaService.userName());
+            String user = conversations.userName(joi, conversation);
             StringBuilder out = new StringBuilder();
             for (PrivacyNotes.Piece piece : pieces) {
                 if (piece instanceof PrivacyNotes.Hidden hidden) {
@@ -897,7 +936,7 @@ public class SummarizerServiceImpl implements SummarizerService, InitializingBea
             List<ChatMessage> left = state.messages().stream().filter(m -> day.contains(m.getSentAt().toInstant(), m.getSentAt().toInstant())).toList();
             List<Summary> made = new ArrayList<>(summarize(left, "roll", false));
             // the parts are what the day has now, the ones just made too
-            List<Summary> parts = summaryService.findAllOf(joi).stream().filter(s -> s.getSummaryType() == SummaryType.DAY && s.isPartial()
+            List<Summary> parts = summaryService.findAllOf(joi, conversation).stream().filter(s -> s.getSummaryType() == SummaryType.DAY && s.isPartial()
                     && day.contains(s.getCoverFrom().toInstant(), s.getCoverTo().toInstant())).toList();
             if (parts.isEmpty()) {
                 return List.of();
@@ -914,7 +953,7 @@ public class SummarizerServiceImpl implements SummarizerService, InitializingBea
             PeriodData data = new PeriodData(parts, day);
             String label = config.text().period(SummaryType.DAY, false, day.from(), day.to());
             RollPrompt prompt = (when, summaries) -> {
-                DaySummaryTemplateData template = new DaySummaryTemplateData();
+                DaySummaryTemplateData template = conversations.named(new DaySummaryTemplateData(), joi, conversation);
                 template.setDay(when);
                 template.setSummaries(summaries);
                 return personaService.render(joi, JoiPromptField.DAY_SUMMARY_PROMPT, template);
@@ -924,6 +963,7 @@ public class SummarizerServiceImpl implements SummarizerService, InitializingBea
             ModelRound.Result result = rollUp(data.entries(false), label, budget(ai), prompt, this::complete, 0);
             Summary merged = new Summary();
             merged.setJoi(joi);
+            merged.setConversation(conversation);
             merged.setSummaryType(SummaryType.DAY);
             merged.setCoverFrom(Date.from(day.from()));
             merged.setCoverTo(Date.from(day.to()));
@@ -940,7 +980,7 @@ public class SummarizerServiceImpl implements SummarizerService, InitializingBea
         /** A week, a month or a year that ended: its summaries (the longest of each time, the shorter ones inside it are covered) in one. */
         List<Summary> rollPeriod(Kind kind, Span period) throws Exception {
             SummaryType type = kind.periodType();
-            List<Summary> inside = summaryService.findAllOf(joi).stream().filter(s -> s.getSummaryType() != SummaryType.ROLLING
+            List<Summary> inside = summaryService.findAllOf(joi, conversation).stream().filter(s -> s.getSummaryType() != SummaryType.ROLLING
                     && s.getSummaryType().getRank() < type.getRank() && !s.isPartial()
                     && period.contains(s.getCoverFrom().toInstant(), s.getCoverTo().toInstant())).toList();
             List<Summary> sources = SummaryCoverage.uncovered(inside);
@@ -949,6 +989,7 @@ public class SummarizerServiceImpl implements SummarizerService, InitializingBea
             }
             Summary summary = new Summary();
             summary.setJoi(joi);
+            summary.setConversation(conversation);
             summary.setSummaryType(type);
             summary.setCoverFrom(Date.from(period.from()));
             summary.setCoverTo(Date.from(period.to()));
@@ -972,7 +1013,7 @@ public class SummarizerServiceImpl implements SummarizerService, InitializingBea
                 default -> JoiPromptField.YEAR_SUMMARY_PROMPT;
             };
             RollPrompt prompt = (when, summaries) -> {
-                PeriodSummaryTemplateData data = new PeriodSummaryTemplateData();
+                PeriodSummaryTemplateData data = conversations.named(new PeriodSummaryTemplateData(), joi, conversation);
                 data.setPeriod(when);
                 data.setSummaries(summaries);
                 return personaService.render(joi, field, data);
@@ -1093,8 +1134,8 @@ public class SummarizerServiceImpl implements SummarizerService, InitializingBea
     // ----------------------------------------------------------------------------------------------------------------
 
     /** What she is told of the summary, from her template {@code SUMMARY_EVENT}. */
-    private String eventText(Joi joi, Config config, Summary summary) throws Exception {
-        SummaryEventTemplateData data = new SummaryEventTemplateData();
+    private String eventText(Joi joi, Conversation conversation, Config config, Summary summary) throws Exception {
+        SummaryEventTemplateData data = conversations.named(new SummaryEventTemplateData(), joi, conversation);
         data.setKind(SummaryText.name(summary.getSummaryType(), summary.isPartial()));
         data.setSpan(config.text().period(summary.getSummaryType(), summary.isPartial(), summary.getCoverFrom().toInstant(), summary.getCoverTo().toInstant()));
         // the public text: what she is told is stored as a message, and goes to whichever model she is on then
@@ -1103,13 +1144,16 @@ public class SummarizerServiceImpl implements SummarizerService, InitializingBea
     }
 
     /** She is told what was summarized, in one event. */
-    private void tell(Joi joi, Config config, Summary summary) {
+    private void tell(Joi joi, Conversation conversation, Config config, Summary summary) {
         try {
             JsonObject payload = new JsonObject();
             payload.addProperty("summary", summary.getUuid());
             payload.addProperty("type", summary.getSummaryType().name().toLowerCase());
             payload.addProperty("partial", summary.isPartial());
-            eventSinks.report(new NewEvent(joi, JoiEvents.SUMMARY_CREATED, AppClock.now(), eventText(joi, config, summary), payload));
+            if (conversation != null) {
+                payload.addProperty("conversation", conversation.getUuid());
+            }
+            eventSinks.report(new NewEvent(joi, JoiEvents.SUMMARY_CREATED, AppClock.now(), eventText(joi, conversation, config, summary), payload));
         } catch (Exception e) {
             log.warn("She was not told that the summary {} was made: {}", summary.getUuid(), e.getMessage(), e);
         }

@@ -188,7 +188,8 @@ public class InferenceStep extends TurnStepBase {
         };
         CancellationToken request;
         // the cache key of her conversation: the user, the model, her and the action (the header X-Session-ID)
-        try (InferenceSession _ = JoiInference.open(JoiInference.CHAT, controller.getJoi(), controller.getAi())) {
+        try (InferenceSession _ = JoiInference.open(JoiInference.CHAT, controller.getJoi(), controller.getInput().conversation(),
+                controller.getAi())) {
             request = service.round(controller.getPayload(), null, controller.getFunctions(), noCalls, callback);
         }
         requestRef.set(request);

@@ -59,7 +59,15 @@ public class MemoryServiceImpl extends ExtendableServiceImpl<Memory, MemoryRepos
     @CommonTx
     public Memory remember(Joi joi, String name, String text, String keywords, MemoryImportance importance, boolean privateMode)
             throws Exception {
+        return remember(joi, name, text, keywords, importance, privateMode, null);
+    }
+
+    @Override
+    @CommonTx
+    public Memory remember(Joi joi, String name, String text, String keywords, MemoryImportance importance, boolean privateMode, String scope)
+            throws Exception {
         Memory memory = new Memory();
+        memory.setScope(scope);
         memory.setPrivateMode(privateMode);
         memory.setJoi(joi);
         memory.setImportance(importance == null ? MemoryImportance.MEDIUM : importance);
@@ -73,6 +81,12 @@ public class MemoryServiceImpl extends ExtendableServiceImpl<Memory, MemoryRepos
     @Override
     @CommonTxReadOnly
     public List<Memory> search(Joi joi, String query, int limit, boolean withPrivate) throws Exception {
+        return search(joi, query, limit, withPrivate, null);
+    }
+
+    @Override
+    @CommonTxReadOnly
+    public List<Memory> search(Joi joi, String query, int limit, boolean withPrivate, String scope) throws Exception {
         Set<String> words = words(query);
         if (words.isEmpty()) {
             return List.of();
@@ -80,7 +94,7 @@ public class MemoryServiceImpl extends ExtendableServiceImpl<Memory, MemoryRepos
         List<Memory> found = new ArrayList<>();
         Map<Memory, Integer> scores = new HashMap<>();
         for (Memory memory : getRepository().findAll(joi)) {
-            if (memory.isPrivateMode() && !withPrivate) {
+            if (memory.isPrivateMode() && !withPrivate || !memory.seenIn(scope)) {
                 continue;
             }
             String keywords = StringUtils.defaultString(memory.getKeywords()).toLowerCase(Locale.ROOT);
@@ -103,8 +117,14 @@ public class MemoryServiceImpl extends ExtendableServiceImpl<Memory, MemoryRepos
     @Override
     @CommonTxReadOnly
     public String important(Joi joi, int limit, boolean withPrivate) throws Exception {
+        return important(joi, limit, withPrivate, null);
+    }
+
+    @Override
+    @CommonTxReadOnly
+    public String important(Joi joi, int limit, boolean withPrivate, String scope) throws Exception {
         List<Memory> chosen = getRepository().findAll(joi).stream()
-                .filter(memory -> withPrivate || !memory.isPrivateMode())
+                .filter(memory -> memory.seenIn(scope) && (withPrivate || !memory.isPrivateMode()))
                 .filter(memory -> memory.getImportance() == MemoryImportance.IMPORTANT && StringUtils.isNotBlank(memory.getText()))
                 // oldest first: a new memory goes at the end, so the lines before it stay as they were
                 .sorted(Comparator.comparing(Memory::getId)).toList();
@@ -138,13 +158,19 @@ public class MemoryServiceImpl extends ExtendableServiceImpl<Memory, MemoryRepos
     @Override
     @CommonTxReadOnly
     public String recalled(Joi joi, String said, int limit, boolean withPrivate) throws Exception {
+        return recalled(joi, said, limit, withPrivate, null);
+    }
+
+    @Override
+    @CommonTxReadOnly
+    public String recalled(Joi joi, String said, int limit, boolean withPrivate, String scope) throws Exception {
         String lower = StringUtils.defaultString(said).toLowerCase(Locale.ROOT);
         if (lower.isBlank()) {
             return null;
         }
         // the newest first (the list is)
         List<Memory> chosen = getRepository().findAll(joi).stream()
-                .filter(memory -> withPrivate || !memory.isPrivateMode())
+                .filter(memory -> memory.seenIn(scope) && (withPrivate || !memory.isPrivateMode()))
                 .filter(memory -> memory.getImportance() != MemoryImportance.IMPORTANT && StringUtils.isNotBlank(memory.getText())
                         && keywordList(memory.getKeywords()).stream().anyMatch(lower::contains)).toList();
         return lines(chosen, limit);

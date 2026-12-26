@@ -29,6 +29,12 @@ public class ChatMessage extends ExtendableEntity {
     @CleanupReference(Policy.OWNED_BY)
     private Joi joi;
 
+    /** The conversation it belongs to, null for the only one of the character. */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "conversation_id")
+    @CleanupReference(Policy.OWNED_BY)
+    private Conversation conversation;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 16)
     private ChatMessageType type = ChatMessageType.USER;
@@ -44,6 +50,14 @@ public class ChatMessage extends ExtendableEntity {
     /** Said in privacy mode: put only into prompts for local models, left out of roll-ups for external ones. */
     @Column(nullable = false)
     private boolean privateMode;
+
+    /**
+     * What stood after the words in the prompt of its turn (the state of her body, the memories that fit), when the application keeps sent
+     * messages as they were ({@code FeaturesProvider.keepsSentMessages}); null when there was none or it does not.
+     */
+    @ExtendedAttribute
+    @Transient
+    private String addition;
 
     /** The user's words, or the event as the assistant is told it. */
     @ExtendedAttribute
@@ -176,6 +190,22 @@ public class ChatMessage extends ExtendableEntity {
     @ExtendedAttribute
     @Transient
     private Date responseEnd;
+
+    public String getAddition() {
+        return addition;
+    }
+
+    public void setAddition(String addition) {
+        this.addition = addition;
+    }
+
+    public Conversation getConversation() {
+        return conversation;
+    }
+
+    public void setConversation(Conversation conversation) {
+        this.conversation = conversation;
+    }
 
     public Joi getJoi() {
         return joi;

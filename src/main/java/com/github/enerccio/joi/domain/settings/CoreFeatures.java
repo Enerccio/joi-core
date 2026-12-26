@@ -25,4 +25,9 @@ public class CoreFeatures {
     public boolean singleModel() {
         return features().singleModel();
     }
+
+    /** See {@link FeaturesProvider#keepsSentMessages()}. */
+    public boolean keepsSentMessages() {
+        return features().keepsSentMessages();
+    }
 }

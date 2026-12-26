@@ -12,6 +12,7 @@ public abstract class JoiTemplateData extends TemplateData {
 
     private String assistantName;
     private String userName;
+    private String talkingTo;
 
     /** Sets the two names. */
     public JoiTemplateData names(String assistantName, String userName) {
@@ -20,9 +21,15 @@ public abstract class JoiTemplateData extends TemplateData {
         return this;
     }
 
+    /** The name behind {@code {{user}}} in this conversation; it stands over the one of {@link #names}. Null for that one. */
+    public JoiTemplateData talkingTo(String name) {
+        this.talkingTo = name;
+        return this;
+    }
+
     @Override
     public String user() {
-        return Objects.toString(userName, "");
+        return Objects.toString(talkingTo != null ? talkingTo : userName, "");
     }
 
     @Override

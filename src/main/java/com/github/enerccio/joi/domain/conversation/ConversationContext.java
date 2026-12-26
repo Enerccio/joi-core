@@ -1,0 +1,53 @@
+package com.github.enerccio.joi.domain.conversation;
+
+import com.github.enerccio.joi.domain.model.impl.Conversation;
+import com.github.enerccio.joi.domain.model.impl.Joi;
+import com.github.enerccio.llm.commons.domain.service.inference.LLMChatMessage;
+
+import java.util.Date;
+import java.util.List;
+
+/**
+ * What the application knows of a conversation and the core needs for its prompts. A bean the application registers when it wants something
+ * else than the defaults here, which are those of one conversation with the user; the core asks {@link Conversations}. The conversation is
+ * null for the only one of a character. Called in the request scope of her user, in every turn and for every summary: the same conversation
+ * is answered the same until the user changes something, since the answers stand early in the prompt.
+ */
+public interface ConversationContext {
+
+    /** The name behind {@code {{user}}}; null for what she calls the user along the chain of the settings. */
+    default String userName(Joi joi, Conversation conversation) throws Exception {
+        return null;
+    }
+
+    /** The text about the user in her system prompt ({@code {{#profile}}}); null for none. */
+    default String profile(Joi joi, Conversation conversation) throws Exception {
+        return null;
+    }
+
+    /**
+     * Whether she has her body in the conversation. Without it her prompt says nothing of a body, and the functions that need one
+     * ({@code TurnToolProvider.needsBody}) are not offered. The same in every turn of the conversation.
+     */
+    default boolean body(Joi joi, Conversation conversation) throws Exception {
+        return true;
+    }
+
+    /**
+     * Which memories the conversation makes and sees: the ones of this scope and the ones of none. Null for all of them, and what she writes
+     * down then has none.
+     */
+    default String memoryScope(Joi joi, Conversation conversation) throws Exception {
+        return null;
+    }
+
+    /** Messages between her system prompt and the history, such as what she knows from another conversation; empty for none. */
+    default List<LLMChatMessage> beforeHistory(Joi joi, Conversation conversation) throws Exception {
+        return List.of();
+    }
+
+    /** When the story of the character began: she counts its days from it ("Day 12") and is told no real date. Null for the calendar. */
+    default Date storyStart(Joi joi) throws Exception {
+        return null;
+    }
+}

@@ -22,4 +22,13 @@ public interface FeaturesProvider {
     default boolean singleModel() {
         return false;
     }
+
+    /**
+     * Whether a message of the user stays in the later prompts as it was sent, with the state of her body and the memories put after the
+     * words. Otherwise they are in the newest message only: the prompt is shorter, but the message changes once it is not the newest, and a
+     * model server that cannot go back in its cache reads much of the prompt again.
+     */
+    default boolean keepsSentMessages() {
+        return false;
+    }
 }

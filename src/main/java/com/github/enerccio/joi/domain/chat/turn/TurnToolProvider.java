@@ -19,6 +19,11 @@ public interface TurnToolProvider {
      */
     int order();
 
+    /** Whether its functions are of use only with a body: they are left out of a conversation without one ({@code ConversationContext.body}). */
+    default boolean needsBody() {
+        return false;
+    }
+
     /**
      * Adds its functions with {@code event.setFunctions(event.getFunctions().and(mine))}. One that fails is left out of the turn, which
      * goes on.

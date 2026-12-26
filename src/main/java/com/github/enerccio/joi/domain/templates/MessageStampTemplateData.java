@@ -13,6 +13,18 @@ public class MessageStampTemplateData extends JoiTemplateData {
     @JoiTemplateDescription(loc = J_L.DESC_TEMPLATE_GAP)
     private String gap;
 
+    /** The moment the message was sent as her time is counted: a day of the calendar or of the story, and the time. */
+    @JoiTemplateDescription(loc = J_L.DESC_TEMPLATE_MOMENT)
+    private String moment;
+
+    public String getMoment() {
+        return moment;
+    }
+
+    public void setMoment(String moment) {
+        this.moment = moment;
+    }
+
     public String getGap() {
         return gap;
     }

@@ -1,5 +1,8 @@
 package com.github.enerccio.joi.domain.chat.turn.impl;
 
+import com.github.enerccio.joi.domain.summary.SummaryText;
+import com.github.enerccio.joi.domain.conversation.Conversations;
+import com.github.enerccio.joi.domain.model.impl.Conversation;
 import com.github.enerccio.joi.defaults.JoiDefaults;
 import com.github.enerccio.joi.domain.chat.ToolUsage;
 import com.github.enerccio.joi.domain.chat.ResultBlocks;
@@ -58,6 +61,8 @@ public class PayloadStep extends TurnStepBase {
 
     @Autowired
     private SummarizerService summarizerService;
+    @Autowired
+    private Conversations conversations;
 
     /** How many memories that fit what was said are added to it at most. */
     private static final int RECALLED = 10;
@@ -65,17 +70,23 @@ public class PayloadStep extends TurnStepBase {
     @Override
     protected void onStep(TurnController controller) throws Exception {
         Joi joi = controller.getJoi();
+        Conversation conversation = controller.getInput().conversation();
+        String user = conversations.userName(joi, conversation);
+        SummaryText words = new SummaryText(conversations.days(joi));
         String system = personaService.renderChatSystemPrompt(controller.getJoi(), null, controller.getMood().key(),
                 controller.getTemplateData());
         List<LLMChatMessage> payload = new ArrayList<>();
         payload.add(LLMChatMessage.of(LLMRole.SYSTEM, system));
+        List<LLMChatMessage> before = conversations.beforeHistory(joi, conversation);
+        payload.addAll(before);
         // what a summary covers is in her system prompt instead, so the history starts where the summaries end; it has no count, so it
         // stays the same from turn to turn (the cache of the prompt keeps it) until a summary is made
-        List<ChatMessage> window = chatMessageService.findLatestExchangesSince(joi, summarizerService.coveredUpTo(joi), Integer.MAX_VALUE);
-        if (!Boolean.TRUE.equals(controller.getProperties().get(TurnProperties.ROOM_ASKED)) && overfills(controller, system, window)) {
+        List<ChatMessage> window = chatMessageService.findLatestExchangesSince(joi, conversation, summarizerService.coveredUpTo(joi, conversation),
+                Integer.MAX_VALUE);
+        if (!Boolean.TRUE.equals(controller.getProperties().get(TurnProperties.ROOM_ASKED)) && overfills(controller, system, before, window)) {
             // it would not fit her chat model's context: the oldest are summarized now, then the prompt is made again (once)
             controller.getProperties().put(TurnProperties.ROOM_ASKED, Boolean.TRUE);
-            summarizerService.makeRoom(joi).whenComplete((events, error) -> controller.wrapCallback(() -> {
+            summarizerService.makeRoom(joi, conversation).whenComplete((events, error) -> controller.wrapCallback(() -> {
                 if (error != null) {
                     log.warn("Her history could not be summarized to fit the context: {}", error.getMessage(), error);
                 } else if (!events.isEmpty()) {
@@ -104,10 +115,11 @@ public class PayloadStep extends TurnStepBase {
             if (StringUtils.isNotBlank(earlier.getInput()) || !earlier.imageUuids().isEmpty() || hiddenNotes != null) {
                 // an image is in the message the same way in every prompt that holds it: the file as it was kept, or the note written once
                 // a long web result she was told (a task's event) is a note after its turn: ResultBlocks.brief, the same note every time
-                payload.add(withImages(LLMChatMessage.of(LLMRole.USER,
-                                MessageStamps.stamped(personaService, joi, join(hiddenNotes, ResultBlocks.brief(StringUtils.defaultString(earlier.getInput()))),
-                                        earlier.getSentAt(), previous, first)),
-                        joi, earlier.imageUuids(), earlier.imageNoteTexts(), sees));
+                String sent = MessageStamps.stamped(personaService, joi, join(hiddenNotes, ResultBlocks.brief(StringUtils.defaultString(earlier.getInput()))),
+                        earlier.getSentAt(), previous, first, user, words);
+                // what stood after the words when it was sent, where the application keeps it
+                payload.add(withImages(LLMChatMessage.of(LLMRole.USER, StringUtils.isBlank(earlier.getAddition()) ? sent : sent + "\n" + earlier.getAddition()),
+                        joi, user, earlier.imageUuids(), earlier.imageNoteTexts(), sees));
                 first = false;
                 hiddenNotes = null;
             }
@@ -116,15 +128,16 @@ public class PayloadStep extends TurnStepBase {
                 payload.add(LLMChatMessage.of(LLMRole.ASSISTANT, earlier.getResponse()));
                 if (earlier.getDeliveryLost() != null) {
                     // a device lost its connection while the reply was delivered: a note before the next message, the same in every prompt
-                    hiddenNotes = join(hiddenNotes, deliveryLost(joi, earlier.getDeliveryLost()));
+                    hiddenNotes = join(hiddenNotes, deliveryLost(joi, user, earlier.getDeliveryLost()));
                 }
             }
             previous = earlier.getSentAt();
         }
-        // what was said now: its time line, and the memories that fit it after it (they are not stored, so they are in
-        // this prompt only; the always recalled ones are in the system prompt)
+        // what was said now: its time line, and the memories that fit it after it (in the later prompts
+        // only when the application keeps sent messages as they were; the always recalled ones are in the system prompt)
         String said = inputText(controller);
-        StringBuilder text = new StringBuilder(MessageStamps.stamped(personaService, joi, join(hiddenNotes, said), controller.getSent(), previous, first));
+        StringBuilder text = new StringBuilder(MessageStamps.stamped(personaService, joi, join(hiddenNotes, said), controller.getSent(), previous, first,
+                user, words));
         List<String> images = controller.getInput().images();
         List<String> notes = List.of();
         if (!images.isEmpty() && !sees) {
@@ -139,21 +152,27 @@ public class PayloadStep extends TurnStepBase {
             }
             controller.getProperties().put(TurnProperties.IMAGE_NOTES, notes);
         }
-        // the state of her body now: in this prompt only, so a change of it leaves the system prompt and the history to the cache
+        // the state of her body now: in this message and not in the system prompt, so a change of it leaves what stands before it to the cache
+        StringBuilder addition = new StringBuilder();
         Object state = controller.getProperties().get(TurnProperties.BODY_STATE);
         if (state instanceof String body && StringUtils.isNotBlank(body)) {
-            text.append('\n').append(body);
+            addition.append(body);
         }
-        String recalled = memoryService.recalled(joi, said, RECALLED, local);
+        String recalled = memoryService.recalled(joi, said, RECALLED, local, conversations.memoryScope(joi, conversation));
         if (recalled != null) {
             RecalledMemoriesTemplateData data = new RecalledMemoriesTemplateData();
             data.setMemories(recalled);
+            data.talkingTo(user);
             String block = personaService.render(joi, JoiPromptField.RECALLED_MEMORIES, data);
             if (StringUtils.isNotBlank(block)) {
-                text.append('\n').append(block);
+                addition.append(addition.isEmpty() ? "" : "\n").append(block);
             }
         }
-        payload.add(withImages(LLMChatMessage.of(LLMRole.USER, text.toString()), joi, images, notes, sees));
+        if (!addition.isEmpty()) {
+            text.append('\n').append(addition);
+            controller.getProperties().put(TurnProperties.ADDITION, addition.toString());
+        }
+        payload.add(withImages(LLMChatMessage.of(LLMRole.USER, text.toString()), joi, user, images, notes, sees));
         controller.setPayload(payload);
         controller.emitEvent(TurnEvents.AFTER_PREPARE_PAYLOAD, controller::next);
     }
@@ -207,11 +226,11 @@ public class PayloadStep extends TurnStepBase {
     }
 
     /**
-     * Whether the prompt (her system prompt, the history, the words and images of the turn; about, see {@link MessageTokens}) would pass
+     * Whether the prompt (her system prompt, what stands before the history, the history, the words and images of the turn; about, see {@link MessageTokens}) would pass
      * {@link JoiDefaults#HISTORY_PROMPT_PERCENT} of her chat model's context; never when the model does not say how long it is, or
      * with no history to summarize.
      */
-    private boolean overfills(TurnController controller, String system, List<ChatMessage> window) throws Exception {
+    private boolean overfills(TurnController controller, String system, List<LLMChatMessage> before, List<ChatMessage> window) throws Exception {
         AI ai = controller.getAi();
         if (ai == null || ai.getMaxContext() == null || ai.getMaxContext() <= 0 || window.size() < 2) {
             return false;
@@ -219,6 +238,9 @@ public class PayloadStep extends TurnStepBase {
         long budget = (long) ai.getMaxContext() * JoiDefaults.HISTORY_PROMPT_PERCENT / 100;
         long tokens = (StringUtils.length(system) + StringUtils.length(controller.getInput().text()) + MessageTokens.CHARS_PER_TOKEN - 1)
                 / MessageTokens.CHARS_PER_TOKEN + MessageTokens.of(window) + chatImageService.tokens(controller.getInput().images());
+        for (LLMChatMessage message : before) {
+            tokens += MessageTokens.of(message.getContent());
+        }
         return tokens > budget;
     }
 
@@ -226,7 +248,7 @@ public class PayloadStep extends TurnStepBase {
      * The images of a message: as attachments when the chat model can see, else as the notes written about them, put after the words.
      * A message of the history whose note was never written (the model was changed since) says so, as it says it in every prompt.
      */
-    private LLMChatMessage withImages(LLMChatMessage message, Joi joi, List<String> images, List<String> notes, boolean sees)
+    private LLMChatMessage withImages(LLMChatMessage message, Joi joi, String user, List<String> images, List<String> notes, boolean sees)
             throws Exception {
         if (images.isEmpty()) {
             return message;
@@ -243,6 +265,7 @@ public class PayloadStep extends TurnStepBase {
         StringBuilder text = new StringBuilder(StringUtils.defaultString(message.getContent()));
         for (int i = 0; i < images.size(); i++) {
             ImageNoteTemplateData data = new ImageNoteTemplateData();
+            data.talkingTo(user);
             data.setShows(i < notes.size() && StringUtils.isNotBlank(notes.get(i)) ? notes.get(i) : "(it was not described)");
             String note = personaService.render(joi, JoiPromptField.IMAGE_NOTE, data);
             if (StringUtils.isNotBlank(note)) {
@@ -258,8 +281,9 @@ public class PayloadStep extends TurnStepBase {
         return TurnStepType.PAYLOAD;
     }
 
-    private String deliveryLost(Joi joi, String node) throws Exception {
+    private String deliveryLost(Joi joi, String user, String node) throws Exception {
         DeliveryLostTemplateData data = new DeliveryLostTemplateData();
+        data.talkingTo(user);
         data.setNode(node);
         String note = personaService.render(joi, JoiPromptField.DELIVERY_LOST_NOTE, data).strip();
         return note.isEmpty() ? null : note;

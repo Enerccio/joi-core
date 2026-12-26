@@ -1,5 +1,6 @@
 package com.github.enerccio.joi.domain.chat.turn;
 
+import com.github.enerccio.joi.domain.model.impl.Conversation;
 import java.util.List;
 
 /**
@@ -11,12 +12,24 @@ import java.util.List;
  * @param pieces    speak in pieces as they are rendered instead of the whole reply at once
  * @param eventKind the kind of the event the turn answers ({@code node.first_boot}, {@code node.connected}...), null
  *                  for the user's words; stored as an event message
+ * @param conversation the conversation it is said in, null for the only one of the character
  * @param images    the uuids of the images the user sent with the words (see {@code ChatImageService}), empty for none; never for an event
  */
-public record TurnInput(String text, String node, boolean speak, boolean pieces, String eventKind, List<String> images, String profile) {
+public record TurnInput(String text, String node, boolean speak, boolean pieces, String eventKind, List<String> images, String profile,
+                        Conversation conversation) {
 
     public TurnInput {
         images = images == null ? List.of() : List.copyOf(images);
+    }
+
+    /** In the only conversation of the character. */
+    public TurnInput(String text, String node, boolean speak, boolean pieces, String eventKind, List<String> images, String profile) {
+        this(text, node, speak, pieces, eventKind, images, profile, null);
+    }
+
+    /** The same, said in the conversation; null for the only one of the character. */
+    public TurnInput in(Conversation conversation) {
+        return new TurnInput(text, node, speak, pieces, eventKind, images, profile, conversation);
     }
 
     /** What an event or a message without images asks for. */
@@ -30,7 +43,7 @@ public record TurnInput(String text, String node, boolean speak, boolean pieces,
 
     /** The same, from a node in this profile (see {@code ProfileService}); null for the default one. */
     public TurnInput withProfile(String profile) {
-        return new TurnInput(text, node, speak, pieces, eventKind, images, profile);
+        return new TurnInput(text, node, speak, pieces, eventKind, images, profile, conversation);
     }
 
     /** The user's words. */

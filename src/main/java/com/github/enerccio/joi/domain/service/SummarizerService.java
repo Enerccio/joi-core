@@ -1,5 +1,6 @@
 package com.github.enerccio.joi.domain.service;
 
+import com.github.enerccio.joi.domain.model.impl.Conversation;
 import com.github.enerccio.joi.domain.chat.turn.TurnControllerEvent.Registration;
 import com.github.enerccio.joi.domain.model.impl.ChatMessage;
 import com.github.enerccio.joi.domain.model.impl.Joi;
@@ -31,6 +32,9 @@ public interface SummarizerService {
     /** The time up to which the messages are summarized: no summary covers one sent after it. The beginning of time for none. */
     Date coveredUpTo(Joi joi) throws Exception;
 
+    /** The same of one of her conversations, null for the only one. */
+    Date coveredUpTo(Joi joi, Conversation conversation) throws Exception;
+
     /** The summaries of the past as her prompt shows them to an external model (their public texts), the oldest first; null for none. */
     default String prompt(Joi joi) throws Exception {
         return prompt(joi, false);
@@ -43,12 +47,15 @@ public interface SummarizerService {
      */
     String prompt(Joi joi, boolean full) throws Exception;
 
+    /** The same of one of her conversations, null for the only one. */
+    String prompt(Joi joi, Conversation conversation, boolean full) throws Exception;
+
     /** The time a summary covers, in words, as her prompt says it: a day, a week, a month, a year, or a part of a day with its times. */
     String period(Joi joi, Summary summary) throws Exception;
 
     /**
      * The messages a summary made by hand up to {@code last} covers: all the messages no summary covers, from the first of
-     * them to the last one. There are no gaps: a summary always starts where the one before it ended.
+     * them to the last one, in the conversation of the message. There are no gaps: a summary always starts where the one before it ended.
      */
     List<ChatMessage> rangeUpTo(Joi joi, ChatMessage last) throws Exception;
 
@@ -60,7 +67,7 @@ public interface SummarizerService {
      */
     void summarize(Joi joi, ChatMessage last) throws Exception;
 
-    /** Looks at the assistant now and queues what is due, as the minute tick does. */
+    /** Looks at the assistant now, all her conversations, and queues what is due, as the minute tick does. */
     void check(Joi joi);
 
     /**
@@ -76,6 +83,9 @@ public interface SummarizerService {
      * with its words. Completes with none when there is nothing to summarize, and exceptionally when it failed.
      */
     CompletableFuture<List<String>> makeRoom(Joi joi);
+
+    /** The same of one of her conversations, null for the only one. */
+    CompletableFuture<List<String>> makeRoom(Joi joi, Conversation conversation);
 
     /** Calls the watcher whenever the summaries or the jobs of the assistant change. Remove it when its owner goes away. */
     Registration watch(Joi joi, Runnable onChange) throws Exception;
