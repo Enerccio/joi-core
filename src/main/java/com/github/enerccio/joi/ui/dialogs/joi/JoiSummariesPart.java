@@ -9,6 +9,7 @@ import com.github.enerccio.joi.domain.model.impl.Summary;
 import com.github.enerccio.joi.domain.service.SummarizerService;
 import com.github.enerccio.joi.domain.service.SummarizerService.JobInfo;
 import com.github.enerccio.joi.domain.service.SummaryService;
+import com.github.enerccio.joi.domain.settings.CoreFeatures;
 import com.github.enerccio.joi.domain.summary.SummaryPlan.Kind;
 import com.github.enerccio.joi.loc.J_L;
 import com.github.enerccio.joi.ui.JoiCssStyles;
@@ -53,6 +54,9 @@ public class JoiSummariesPart implements JoiDialogPart {
 
     @Autowired
     private Localization loc;
+
+    @Autowired
+    private CoreFeatures features;
 
     @Autowired
     private SummaryService summaryService;
@@ -253,17 +257,19 @@ public class JoiSummariesPart implements JoiDialogPart {
         return card;
     }
 
-    /** The two texts of a summary to edit, in its card in place of the texts; saved by its button, the card made again. */
+    /** The two texts of a summary to edit (one without privacy mode, unless it has a full text), in its card in place of the texts; saved by its button, the card made again. */
     private Component editor(Summary summary, Div card, Div texts) {
-        TextArea publicText = new TextArea(loc.getValue(J_L.LABEL_SUMMARY_PUBLIC_TEXT));
+        boolean both = features.privacy() || StringUtils.isNotBlank(summary.getFullSummary());
+        TextArea publicText = new TextArea(loc.getValue(both ? J_L.LABEL_SUMMARY_PUBLIC_TEXT : L.LABEL_SUMMARY));
         publicText.setValue(StringUtils.defaultString(summary.getSummary()));
-        publicText.setHelperText(loc.getValue(J_L.HELP_SUMMARY_PUBLIC_TEXT));
+        publicText.setHelperText(both ? loc.getValue(J_L.HELP_SUMMARY_PUBLIC_TEXT) : null);
         publicText.setWidthFull();
         ResizableTextArea.install(loc, publicText, PromptAreas.TEXT_HEIGHT);
         TextArea fullText = new TextArea(loc.getValue(J_L.LABEL_SUMMARY_FULL_TEXT));
         fullText.setValue(StringUtils.defaultString(summary.getFullSummary()));
         fullText.setHelperText(loc.getValue(J_L.HELP_SUMMARY_FULL_TEXT));
         fullText.setWidthFull();
+        fullText.setVisible(both);
         ResizableTextArea.install(loc, fullText, PromptAreas.TEXT_HEIGHT);
         Button save = new Button(loc.getValue(L.LABEL_SAVE), e -> save(summary, publicText.getValue(), fullText.getValue()));
         save.setThemeName("primary small");

@@ -9,6 +9,7 @@ import com.github.enerccio.joi.domain.persona.Personality;
 import com.github.enerccio.joi.domain.service.JoiService;
 import com.github.enerccio.joi.domain.service.PersonaService;
 import com.github.enerccio.joi.domain.service.TtsService;
+import com.github.enerccio.joi.domain.settings.CoreFeatures;
 import com.github.enerccio.joi.loc.J_L;
 import com.github.enerccio.joi.tts.model.Actor;
 import com.github.enerccio.joi.tts.model.TtsModel;
@@ -52,6 +53,9 @@ public class JoiAboutPart implements JoiDialogPart {
 
     @Autowired
     private Localization loc;
+
+    @Autowired
+    private CoreFeatures features;
 
     @Autowired
     private JoiService joiService;
@@ -152,6 +156,8 @@ public class JoiAboutPart implements JoiDialogPart {
         form.setColspan(moodSelect, 2);
         // each role beside its model in privacy mode
         modelBoxes.forEach((type, box) -> form.add(box, privateBoxes.get(type)));
+        modelBoxes.forEach((type, box) -> box.setVisible(type == TextLLMType.CHAT || !features.singleModel()));
+        privateBoxes.values().forEach(box -> box.setVisible(features.privacy()));
         form.add(ttsModelSelect, voiceActorSelect);
         summaryFields.addTo(form);
         form.addClassName(CssStyles.FORM_PADDING_BOTTOM);

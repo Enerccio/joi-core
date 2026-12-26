@@ -12,6 +12,7 @@ import com.github.enerccio.joi.domain.service.ChatImageService;
 import com.github.enerccio.joi.domain.service.ChatMessageService;
 import com.github.enerccio.joi.domain.chat.ChatImages;
 import com.github.enerccio.joi.domain.service.SummarizerService;
+import com.github.enerccio.joi.domain.settings.CoreFeatures;
 import com.github.enerccio.joi.loc.J_L;
 import com.github.enerccio.joi.ui.JoiCssStyles;
 import com.github.enerccio.joi.ui.widgets.LongText;
@@ -86,6 +87,9 @@ public class JoiChatsPart implements JoiDialogPart {
 
     @Autowired
     private Localization loc;
+
+    @Autowired
+    private CoreFeatures features;
 
     @Autowired
     private ChatMessageService chatMessageService;
@@ -226,6 +230,7 @@ public class JoiChatsPart implements JoiDialogPart {
                 switchPrivacy(e.getValue());
             }
         });
+        privacyBox.setVisible(features.privacy());
         toolbar = new Div(hint, privacyBox, historyButton, summarizeButton, deleteSelectedButton);
         toolbar.addClassName(JoiCssStyles.CHAT_TOOLBAR);
 

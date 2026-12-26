@@ -10,6 +10,7 @@ import com.github.enerccio.joi.domain.collections.ProposalStatus;
 import com.github.enerccio.joi.domain.model.impl.Model;
 import com.github.enerccio.joi.domain.service.AppearanceService;
 import com.github.enerccio.joi.domain.service.ModelService;
+import com.github.enerccio.joi.domain.settings.CoreFeatures;
 import com.github.enerccio.joi.loc.J_L;
 import com.github.enerccio.joi.ui.JoiCssStyles;
 import com.github.enerccio.llm.commons.CssStyles;
@@ -68,6 +69,9 @@ public class AppearancePanel {
 
     @Autowired
     private Localization loc;
+
+    @Autowired
+    private CoreFeatures features;
 
     @Autowired
     private ModelService modelService;
@@ -160,6 +164,7 @@ public class AppearancePanel {
         privateVersions = new Checkbox(loc.getValue(J_L.LABEL_SHOW_PRIVATE_VERSIONS));
         privateVersions.setTooltipText(loc.getValue(J_L.MSG_PRIVATE_VERSIONS_HINT));
         privateVersions.addValueChangeListener(e -> showPrivate());
+        privateVersions.setVisible(features.privacy());
         privateAppearance = new TextArea(loc.getValue(J_L.LABEL_PRIVATE_APPEARANCE_CORE));
         privateAppearance.setWidthFull();
         ResizableTextArea.install(loc, privateAppearance, PromptAreas.TEMPLATE_HEIGHT);
@@ -335,7 +340,7 @@ public class AppearancePanel {
 
     /** Shows or hides the private versions of the texts, as the switch says. */
     private void showPrivate() {
-        boolean shown = privateVersions.getValue();
+        boolean shown = features.privacy() && privateVersions.getValue();
         privateAppearance.setVisible(shown);
         privateAreas.forEach(area -> area.setVisible(shown));
     }

@@ -1,6 +1,7 @@
 package com.github.enerccio.joi.ui.workspace.parts;
 
 import com.github.enerccio.joi.domain.bodies.CharacterStages;
+import com.github.enerccio.joi.domain.settings.CoreFeatures;
 import com.github.enerccio.joi.ui.JoiCssStyles;
 import com.github.enerccio.llm.commons.ui.components.ApiKeysView;
 import com.github.enerccio.joi.ui.tabs.CoreTab;
@@ -98,6 +99,9 @@ public class UserSettingsPart implements WorkspacePart {
 
     @Autowired
     private Localization loc;
+
+    @Autowired
+    private CoreFeatures features;
 
     @Autowired
     private PersonaService personaService;
@@ -291,6 +295,8 @@ public class UserSettingsPart implements WorkspacePart {
         form.setColspan(personalitySelect, 2);
         // each role beside its model in privacy mode
         modelBoxes.forEach((type, box) -> form.add(box, privateBoxes.get(type)));
+        modelBoxes.forEach((type, box) -> box.setVisible(type == TextLLMType.CHAT || !features.singleModel()));
+        privateBoxes.values().forEach(box -> box.setVisible(features.privacy()));
         form.add(ttsModelSelect, voiceActorSelect, dayBoundaryPicker);
         addedFields.forEach(form::add);
         summaryFields.addTo(form);

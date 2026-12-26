@@ -16,6 +16,9 @@
          DefaultsProvider) -->
     <bean class="com.github.enerccio.joi.domain.service.impl.PersonaServiceImpl" />
 
+    <!-- the features of the core this application has: what the bean that is a FeaturesProvider says, all of them without one -->
+    <bean class="com.github.enerccio.joi.domain.settings.CoreFeatures" />
+
     <!-- the prompt templates the user can change: the core's and those of every PromptFieldContributor -->
     <bean class="com.github.enerccio.joi.domain.persona.PromptFields" />
 

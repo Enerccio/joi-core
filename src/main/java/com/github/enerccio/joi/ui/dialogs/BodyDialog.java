@@ -16,6 +16,7 @@ import com.github.enerccio.joi.domain.service.BodyService;
 import com.github.enerccio.joi.domain.service.AnimationPackService;
 import com.github.enerccio.joi.domain.service.JoiService;
 import com.github.enerccio.joi.domain.service.JoiaService;
+import com.github.enerccio.joi.domain.settings.CoreFeatures;
 import com.github.enerccio.joi.protocol.joia.JoiaFile;
 import com.github.enerccio.joi.domain.service.ModelService;
 import com.github.enerccio.joi.loc.J_L;
@@ -73,6 +74,9 @@ public class BodyDialog extends Dialog {
 
     @Autowired
     private Localization loc;
+
+    @Autowired
+    private CoreFeatures features;
 
     @Autowired
     private BodyService bodyService;
@@ -212,6 +216,7 @@ public class BodyDialog extends Dialog {
         ResizableTextArea.install(loc, privateDescription, PromptAreas.TEMPLATE_HEIGHT);
         privateDescription.setHelperText(loc.getValue(J_L.MSG_BODY_PRIVATE_DESCRIPTION_HINT));
         privateDescription.addClassName(JoiCssStyles.PRIVATE_VERSION);
+        privateDescription.setVisible(features.privacy());
         privateDescription.addValueChangeListener(e -> {
             if (e.isFromClient()) {
                 store();

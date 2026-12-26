@@ -5,6 +5,7 @@ import com.github.enerccio.joi.domain.collections.MemoryImportance;
 import com.github.enerccio.joi.domain.model.impl.Joi;
 import com.github.enerccio.joi.domain.model.impl.Memory;
 import com.github.enerccio.joi.domain.service.MemoryService;
+import com.github.enerccio.joi.domain.settings.CoreFeatures;
 import com.github.enerccio.joi.loc.J_L;
 import com.github.enerccio.joi.ui.JoiCssStyles;
 import com.github.enerccio.joi.ui.widgets.PromptAreas;
@@ -50,6 +51,9 @@ public class JoiMemoriesPart implements JoiDialogPart {
 
     @Autowired
     private Localization loc;
+
+    @Autowired
+    private CoreFeatures features;
 
     @Autowired
     private MemoryService memoryService;
@@ -236,6 +240,8 @@ public class JoiMemoriesPart implements JoiDialogPart {
                     store(memory);
                 }
             });
+
+            secret.setVisible(features.privacy());
 
             HorizontalLayout top = new HorizontalLayout(name, type, secret);
             top.setAlignItems(FlexComponent.Alignment.BASELINE);

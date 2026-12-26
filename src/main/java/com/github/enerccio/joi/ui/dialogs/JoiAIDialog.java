@@ -4,6 +4,7 @@ import com.github.enerccio.joi.domain.collections.TextLLMType;
 import com.github.enerccio.joi.domain.components.CallTextGuard;
 import com.github.enerccio.joi.domain.components.TextModelTypes;
 import com.github.enerccio.joi.domain.components.PrivateModel;
+import com.github.enerccio.joi.domain.settings.CoreFeatures;
 import com.github.enerccio.joi.loc.J_L;
 import com.github.enerccio.llm.commons.domain.model.impl.AI;
 import com.github.enerccio.llm.commons.ui.dialogs.AIDialog;
@@ -14,6 +15,7 @@ import com.vaadin.flow.component.formlayout.FormLayout;
 import com.vaadin.flow.component.tabs.Tab;
 import com.vaadin.flow.component.tabs.TabSheet;
 import com.github.enerccio.llm.commons.CssStyles;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Configurable;
 
 import java.util.Arrays;
@@ -29,6 +31,9 @@ import java.util.List;
  */
 @Configurable
 public class JoiAIDialog extends AIDialog {
+
+    @Autowired
+    private CoreFeatures features;
 
     private MultiSelectComboBox<TextLLMType> typesBox;
     private Checkbox guardBox;
@@ -82,11 +87,14 @@ public class JoiAIDialog extends AIDialog {
         typesBox.setItemLabelGenerator(type -> loc.getValue(type.getLabel()));
         typesBox.setHelperText(loc.getValue(J_L.HELP_TEXT_LLM_TYPES));
         typesBox.setWidthFull();
-        typesBox.setValue(TextModelTypes.get(ai));
+        // with one model for everything there is nothing to choose: every model is a chat model
+        typesBox.setValue(features.singleModel() ? EnumSet.of(TextLLMType.CHAT) : TextModelTypes.get(ai));
+        typesBox.setVisible(!features.singleModel());
         guardBox = new Checkbox(loc.getValue(J_L.LABEL_GUARD_CALL_TEXT), CallTextGuard.enabled(ai));
         guardBox.setHelperText(loc.getValue(J_L.HELP_GUARD_CALL_TEXT));
         privateBox = new Checkbox(loc.getValue(J_L.LABEL_PRIVATE_MODEL), PrivateModel.is(ai));
         privateBox.setHelperText(loc.getValue(J_L.HELP_PRIVATE_MODEL));
+        privateBox.setVisible(features.privacy());
         return List.of(typesBox, guardBox, privateBox);
     }
 

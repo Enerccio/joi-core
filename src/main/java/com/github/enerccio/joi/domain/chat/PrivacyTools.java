@@ -7,6 +7,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.github.enerccio.joi.domain.model.impl.Joi;
 import com.github.enerccio.joi.domain.service.PrivacyService;
+import com.github.enerccio.joi.domain.settings.CoreFeatures;
 import com.github.enerccio.llm.commons.domain.service.function.FunctionDefinition;
 import com.github.enerccio.llm.commons.domain.service.function.FunctionSet;
 import org.apache.commons.lang3.StringUtils;
@@ -19,7 +20,8 @@ import java.util.List;
 /**
  * Her function that turns privacy mode on or off when the user asks ({@code set_privacy_mode}, see {@code DESIGN.md} → Privacy mode).
  * Offered in every turn, so the list of her functions stays the same and the model server's cache of the prompt holds. It applies from
- * her next turn: this one was asked for, and goes on, on the model it began on.
+ * her next turn: this one was asked for, and goes on, on the model it began on. An application without privacy mode ({@link CoreFeatures})
+ * never offers it.
  */
 public class PrivacyTools implements TurnToolProvider {
 
@@ -30,6 +32,9 @@ public class PrivacyTools implements TurnToolProvider {
     @Autowired
     private PrivacyService privacyService;
 
+    @Autowired
+    private CoreFeatures features;
+
     private final ObjectMapper jackson = new ObjectMapper();
 
     @Override
@@ -39,6 +44,9 @@ public class PrivacyTools implements TurnToolProvider {
 
     @Override
     public void collect(TurnControllerEvent event) throws Exception {
+        if (!features.privacy()) {
+            return;
+        }
         event.setFunctions(event.getFunctions().and(FunctionSet.bind(List.of(setPrivacyMode(event.getJoi())), this)));
     }
 

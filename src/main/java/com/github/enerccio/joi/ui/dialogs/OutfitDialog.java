@@ -9,6 +9,7 @@ import com.github.enerccio.joi.domain.model.impl.Model;
 import com.github.enerccio.joi.domain.service.AppearanceService;
 import com.github.enerccio.joi.domain.service.BodyService;
 import com.github.enerccio.joi.domain.service.ModelService;
+import com.github.enerccio.joi.domain.settings.CoreFeatures;
 import com.github.enerccio.joi.loc.J_L;
 import com.github.enerccio.joi.ui.JoiCssStyles;
 import com.github.enerccio.joi.ui.bodies.AppearancePanel;
@@ -53,6 +54,9 @@ public class OutfitDialog extends Dialog {
 
     @Autowired
     private Localization loc;
+
+    @Autowired
+    private CoreFeatures features;
 
     @Autowired
     private BodyService bodyService;
@@ -130,6 +134,7 @@ public class OutfitDialog extends Dialog {
         ResizableTextArea.install(loc, privateDescription, PromptAreas.TEMPLATE_HEIGHT);
         privateDescription.setHelperText(loc.getValue(J_L.MSG_PRIVATE_VERSION_HINT));
         privateDescription.addClassName(JoiCssStyles.PRIVATE_VERSION);
+        privateDescription.setVisible(features.privacy());
 
         photoshootButton = new Button(loc.getValue(J_L.LABEL_OUTFIT_PHOTOSHOOT), Solid.CAMERA.create(), e -> photoshoot());
         photoshootStatus = new Span();

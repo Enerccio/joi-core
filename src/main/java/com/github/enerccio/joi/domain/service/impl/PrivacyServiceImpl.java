@@ -15,6 +15,7 @@ import com.github.enerccio.joi.domain.service.PersonaService;
 import com.github.enerccio.joi.domain.service.PrivacyService;
 import com.github.enerccio.joi.domain.service.StanceService;
 import com.github.enerccio.joi.domain.service.SummarizerService;
+import com.github.enerccio.joi.domain.settings.CoreFeatures;
 import com.github.enerccio.joi.domain.templates.PrivacyTemplateData;
 import com.github.enerccio.llm.commons.domain.model.impl.AI;
 import com.github.enerccio.llm.commons.domain.service.AIService;
@@ -46,6 +47,9 @@ public class PrivacyServiceImpl implements PrivacyService {
 
     @Autowired
     private JoiService joiService;
+
+    @Autowired
+    private CoreFeatures features;
     @Autowired
     private ChatService chatService;
     @Autowired
@@ -72,6 +76,9 @@ public class PrivacyServiceImpl implements PrivacyService {
         if (stored.isPrivacyMode() == on) {
             joi.setPrivacySince(stored.getPrivacySince());
             return false;
+        }
+        if (on && !features.privacy()) {
+            throw new IllegalStateException("There is no privacy mode in this application");
         }
         if (on && privateChatModel(stored) == null) {
             throw new IllegalStateException("Privacy mode needs a private chat model: mark a model that runs on your own network Private "

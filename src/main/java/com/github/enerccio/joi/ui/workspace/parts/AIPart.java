@@ -4,6 +4,7 @@ import com.flowingcode.vaadin.addons.fontawesome.FontAwesome.Solid;
 import com.github.enerccio.joi.domain.collections.TextLLMType;
 import com.github.enerccio.joi.domain.components.TextModelTypes;
 import com.github.enerccio.joi.domain.service.TtsService;
+import com.github.enerccio.joi.domain.settings.CoreFeatures;
 import com.github.enerccio.joi.loc.J_L;
 import com.github.enerccio.joi.tts.model.Actor;
 import com.github.enerccio.joi.tts.model.TtsModel;
@@ -60,6 +61,9 @@ public class AIPart implements WorkspacePart {
 
     @Autowired
     private Localization loc;
+
+    @Autowired
+    private CoreFeatures features;
 
     @Autowired
     private AIService aiService;
@@ -280,7 +284,8 @@ public class AIPart implements WorkspacePart {
         grid.addColumn(ai -> TextModelTypes.get(ai).stream().map(type -> loc.getValue(type.getLabel()))
                         .collect(Collectors.joining(", ")))
                 .setHeader(loc.getValue(J_L.LABEL_USED_FOR))
-                .setFlexGrow(1);
+                .setFlexGrow(1)
+                .setVisible(!features.singleModel());
         grid.addColumn(ai -> loc.getValue(ai.isShared() ? L.LABEL_YES : L.LABEL_NO))
                 .setHeader(loc.getValue(J_L.LABEL_SHARED))
                 .setFlexGrow(0)

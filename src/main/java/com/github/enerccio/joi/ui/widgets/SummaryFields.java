@@ -3,6 +3,7 @@ package com.github.enerccio.joi.ui.widgets;
 import com.github.enerccio.joi.defaults.JoiDefaults;
 import com.github.enerccio.joi.domain.collections.TextLLMType;
 import com.github.enerccio.joi.domain.persona.PersonaAttributes;
+import com.github.enerccio.joi.domain.settings.CoreFeatures;
 import com.github.enerccio.joi.loc.J_L;
 import com.github.enerccio.llm.commons.domain.model.impl.AI;
 import com.github.enerccio.llm.commons.loc.L;
@@ -36,6 +37,9 @@ public class SummaryFields {
     @Autowired
     private Localization loc;
 
+    @Autowired
+    private CoreFeatures features;
+
     private ComboBox<AI> summaryModel;
     private ComboBox<AI> privateSummaryModel;
     private IntegerField pause;
@@ -64,6 +68,9 @@ public class SummaryFields {
         privateSummaryModel.setClearButtonVisible(true);
         privateSummaryModel.setHelperText(loc.getValue(J_L.HELP_PRIVATE_ROLE_MODEL));
         privateSummaryModel.addClassName(com.github.enerccio.joi.ui.JoiCssStyles.PRIVATE_VERSION);
+
+        summaryModel.setVisible(!features.singleModel());
+        privateSummaryModel.setVisible(features.privacy());
 
         pause = new IntegerField(loc.getValue(J_L.LABEL_PAUSE_MINUTES));
         pause.setMin(0);

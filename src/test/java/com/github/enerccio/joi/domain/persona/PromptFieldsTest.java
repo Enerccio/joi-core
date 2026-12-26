@@ -1,5 +1,6 @@
 package com.github.enerccio.joi.domain.persona;
 
+import com.github.enerccio.joi.domain.settings.CoreFeatures;
 import com.github.enerccio.joi.domain.templates.ChatTemplateData;
 import com.github.enerccio.joi.loc.J_L;
 import org.junit.jupiter.api.Test;
@@ -24,6 +25,7 @@ class PromptFieldsTest {
             PromptField field = added[i];
             beans.registerSingleton("contributor" + i, (PromptFieldContributor) () -> List.of(field));
         }
+        beans.registerBeanDefinition("features", new RootBeanDefinition(CoreFeatures.class));
         beans.registerBeanDefinition("fields", new RootBeanDefinition(PromptFields.class));
         beans.preInstantiateSingletons();
         return beans.getBean(PromptFields.class);

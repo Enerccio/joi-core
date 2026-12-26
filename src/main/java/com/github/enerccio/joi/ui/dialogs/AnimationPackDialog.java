@@ -13,6 +13,7 @@ import com.github.enerccio.joi.domain.model.impl.AnimationPack;
 import com.github.enerccio.joi.domain.service.AnimationPackService;
 import com.github.enerccio.joi.domain.service.AnimationPackService.Step;
 import com.github.enerccio.joi.domain.service.AnimationService;
+import com.github.enerccio.joi.domain.settings.CoreFeatures;
 import com.github.enerccio.joi.loc.J_L;
 import com.github.enerccio.joi.ui.JoiCssStyles;
 import com.github.enerccio.joi.ui.bodies.ClipPreview;
@@ -62,6 +63,9 @@ public class AnimationPackDialog extends Dialog {
 
     @Autowired
     private Localization loc;
+
+    @Autowired
+    private CoreFeatures features;
 
     @Autowired
     private AnimationPackService packService;
@@ -147,6 +151,8 @@ public class AnimationPackDialog extends Dialog {
         privateField = new Checkbox(loc.getValue(J_L.LABEL_PRIVATE_ANIMATION));
         privateField.setTooltipText(loc.getValue(J_L.MSG_PRIVATE_ANIMATION_HINT));
         privateField.setValue(pack.isPrivate());
+        // an imported one may be marked: without privacy mode she never gets it, so the mark can be taken away
+        privateField.setVisible(features.privacy() || pack.isPrivate());
         privateField.addValueChangeListener(e -> {
             if (e.isFromClient()) {
                 storePack(false);
