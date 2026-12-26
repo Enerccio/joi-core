@@ -62,7 +62,8 @@ public class CallToolsStep extends TurnStepBase {
 
     /**
      * The model reads the results in another round, except when it has said its words in this one and only gestured (an animation, a mood, a
-     * notice): that round has nothing to add, and a small model fills it with nothing until its budget is gone, so the turn ends here.
+     * notice): that round has nothing to add, and a small model fills it with nothing until its budget is gone, so the turn ends here. It also ends after
+     * a function that ends it ({@link com.github.enerccio.joi.domain.chat.turn.TurnToolProvider#endsTurn}).
      */
     private void afterCalls(TurnController controller, List<LLMToolCall> calls) throws Exception {
         // what the providers of her functions add after the results (the pictures she asked to see)
@@ -82,7 +83,10 @@ public class CallToolsStep extends TurnStepBase {
         boolean gestures = !calls.isEmpty() && calls.stream().allMatch(call -> toolEffects.needsNoAnswer(call.getName()));
         boolean worked = usages.size() >= calls.size()
                 && usages.subList(usages.size() - calls.size(), usages.size()).stream().noneMatch(ToolUsage::failed);
-        if (said && gestures && worked) {
+        // the usages of the round stand in the order of its calls
+        boolean over = usages.size() >= calls.size()
+                && usages.subList(usages.size() - calls.size(), usages.size()).stream().anyMatch(usage -> !usage.failed() && toolEffects.endsTurn(usage.name()));
+        if (over || said && gestures && worked) {
             controller.markTextDone();
             controller.jumpTo(TurnStepType.STORE);
             return;

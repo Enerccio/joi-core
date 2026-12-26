@@ -9,6 +9,7 @@ import com.github.enerccio.joi.domain.summary.RelativeClock;
 import com.github.enerccio.joi.domain.summary.StoryClock;
 import com.github.enerccio.joi.domain.summary.SummaryDays;
 import com.github.enerccio.joi.domain.templates.JoiTemplateData;
+import com.github.enerccio.llm.commons.domain.model.impl.AI;
 import com.github.enerccio.llm.commons.domain.service.inference.LLMChatMessage;
 import com.github.enerccio.llm.commons.utils.AppClock;
 import org.apache.commons.lang3.StringUtils;
@@ -61,6 +62,16 @@ public class Conversations {
     /** See {@link ConversationContext#body}. */
     public boolean body(Joi joi, Conversation conversation) throws Exception {
         return context().body(joi, conversation);
+    }
+
+    /** See {@link ConversationContext#chatModel}. */
+    public AI chatModel(Joi joi, Conversation conversation) throws Exception {
+        return context().chatModel(joi, conversation);
+    }
+
+    /** See {@link ConversationContext#namesSpeakers}. */
+    public boolean namesSpeakers(Joi joi, Conversation conversation) throws Exception {
+        return context().namesSpeakers(joi, conversation);
     }
 
     /** See {@link ConversationContext#memoryScope}. */

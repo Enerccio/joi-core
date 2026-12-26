@@ -8,5 +8,6 @@
 
     <bean class="com.github.enerccio.joi.ConversationsTest$Several" />
     <bean class="com.github.enerccio.joi.ConversationsTest$Keeps" />
+    <bean class="com.github.enerccio.joi.ConversationsTest$Quiet" />
 
 </beans>

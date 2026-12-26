@@ -229,6 +229,9 @@ public interface ChatService {
     /** Her chat model: hers, else the user's; null when none is set up (or it is gone). */
     AI chatModel(Joi joi) throws Exception;
 
+    /** The model she talks with in the conversation: the one the application names for it ({@code ConversationContext.chatModel}), else {@link #chatModel(Joi)}. */
+    AI chatModel(Joi joi, Conversation conversation) throws Exception;
+
     /** Her speech model, null for none. */
     TtsModel ttsModel(Joi joi) throws Exception;
 

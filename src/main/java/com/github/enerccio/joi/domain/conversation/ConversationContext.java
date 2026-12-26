@@ -3,6 +3,7 @@ package com.github.enerccio.joi.domain.conversation;
 import com.github.enerccio.joi.domain.templates.ChatTemplateData;
 import com.github.enerccio.joi.domain.model.impl.Conversation;
 import com.github.enerccio.joi.domain.model.impl.Joi;
+import com.github.enerccio.llm.commons.domain.model.impl.AI;
 import com.github.enerccio.llm.commons.domain.service.inference.LLMChatMessage;
 
 import java.util.Date;
@@ -32,6 +33,19 @@ public interface ConversationContext {
      */
     default boolean body(Joi joi, Conversation conversation) throws Exception {
         return true;
+    }
+
+    /** The model she talks with in the conversation, one of the user's; null for her own, as everywhere else ({@code ChatService.chatModel}). */
+    default AI chatModel(Joi joi, Conversation conversation) throws Exception {
+        return null;
+    }
+
+    /**
+     * Whether what is said to her names its speakers itself, as in a talk of several ("Anna: Good morning"): the text a summary is made of
+     * then does not put the user's name before it.
+     */
+    default boolean namesSpeakers(Joi joi, Conversation conversation) throws Exception {
+        return false;
     }
 
     /**

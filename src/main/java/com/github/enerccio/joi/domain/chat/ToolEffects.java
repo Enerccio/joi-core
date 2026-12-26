@@ -23,6 +23,11 @@ public class ToolEffects {
         return function != null && providers.all().stream().anyMatch(provider -> provider.noAnswer(function));
     }
 
+    /** Whether the turn is over once the function has answered, see {@link TurnToolProvider#endsTurn}. */
+    public boolean endsTurn(String function) {
+        return function != null && providers.all().stream().anyMatch(provider -> provider.endsTurn(function));
+    }
+
     /** Whether calling the function changes state (anything not known to be read-only does, a node's tools included). */
     public boolean changesState(String function) {
         return function != null && providers.all().stream().noneMatch(provider -> provider.readOnly(function));

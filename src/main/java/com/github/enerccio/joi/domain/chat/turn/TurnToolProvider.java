@@ -44,6 +44,14 @@ public interface TurnToolProvider {
     }
 
     /**
+     * Whether the function is one of its own after which she says nothing more: the turn ends once it has answered, with the words she has
+     * said so far or with none (she chose to stay silent). One that fails lets her go on. Asked of any name, also outside a turn.
+     */
+    default boolean endsTurn(String function) {
+        return false;
+    }
+
+    /**
      * After the calls of a round were answered: a message for the model that follows their results (the pictures she asked to see), null
      * for none. One that fails fails the turn.
      */

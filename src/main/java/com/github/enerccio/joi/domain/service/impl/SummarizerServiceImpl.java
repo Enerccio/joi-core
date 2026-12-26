@@ -943,6 +943,7 @@ public class SummarizerServiceImpl implements SummarizerService, InitializingBea
         private String transcript(List<PrivacyNotes.Piece> pieces) throws Exception {
             String character = joiService.name(joi);
             String user = conversations.userName(joi, conversation);
+            boolean named = conversations.namesSpeakers(joi, conversation);
             StringBuilder out = new StringBuilder();
             for (PrivacyNotes.Piece piece : pieces) {
                 if (piece instanceof PrivacyNotes.Hidden hidden) {
@@ -956,7 +957,7 @@ public class SummarizerServiceImpl implements SummarizerService, InitializingBea
                     if (message.getType() == ChatMessageType.EVENT) {
                         out.append("(event").append(StringUtils.isBlank(message.getEventKind()) ? "" : " " + message.getEventKind()).append(") ");
                     } else {
-                        out.append(user).append(": ");
+                        out.append(named ? "\n" : user + ": ");
                     }
                     out.append(ResultBlocks.brief(StringUtils.defaultString(message.getInput())).strip());
                     // the image is not in a summary: what a model that sees wrote about it, else that there was one

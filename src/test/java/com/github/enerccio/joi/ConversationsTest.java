@@ -1,7 +1,10 @@
 package com.github.enerccio.joi;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.github.enerccio.joi.domain.chat.ChatService;
+import com.github.enerccio.joi.domain.chat.turn.TurnControllerEvent;
 import com.github.enerccio.joi.domain.chat.turn.TurnInput;
+import com.github.enerccio.joi.domain.chat.turn.TurnToolProvider;
 import com.github.enerccio.joi.domain.collections.MemoryImportance;
 import com.github.enerccio.joi.domain.collections.SummaryType;
 import com.github.enerccio.joi.domain.conversation.ConversationContext;
@@ -17,7 +20,10 @@ import com.github.enerccio.joi.domain.service.MemoryService;
 import com.github.enerccio.joi.domain.service.SummarizerService;
 import com.github.enerccio.joi.domain.service.SummaryService;
 import com.github.enerccio.joi.domain.settings.FeaturesProvider;
+import com.github.enerccio.llm.commons.domain.model.impl.AI;
 import com.github.enerccio.llm.commons.domain.service.agent.VirtualFileSystem;
+import com.github.enerccio.llm.commons.domain.service.function.FunctionDefinition;
+import com.github.enerccio.llm.commons.domain.service.function.FunctionSet;
 import com.github.enerccio.llm.commons.domain.service.inference.LLMChatMessage;
 import com.github.enerccio.llm.commons.domain.service.inference.LLMRole;
 import com.github.enerccio.llm.commons.test.PlatformTestBase;
@@ -50,6 +56,9 @@ class ConversationsTest extends PlatformTestBase {
     /** The kind of a conversation is the name of who she talks with. */
     static class Several implements ConversationContext {
 
+        /** The model of the conversations with Sam, null for her own. */
+        static AI other;
+
         @Override
         public String userName(Joi joi, Conversation conversation) {
             return conversation == null ? null : conversation.getKind();
@@ -76,8 +85,46 @@ class ConversationsTest extends PlatformTestBase {
         }
 
         @Override
+        public boolean namesSpeakers(Joi joi, Conversation conversation) {
+            return conversation != null && "Sam".equals(conversation.getKind());
+        }
+
+        @Override
+        public AI chatModel(Joi joi, Conversation conversation) {
+            return conversation != null && "Sam".equals(conversation.getKind()) ? other : null;
+        }
+
+        @Override
         public Date storyStart(Joi joi) {
             return joi.getCreation();
+        }
+    }
+
+    /** Two functions as an application on the core may have them, offered in the conversations with Sam. */
+    static class Quiet implements TurnToolProvider {
+
+        @Override
+        public int order() {
+            return 1000;
+        }
+
+        @Override
+        public void collect(TurnControllerEvent event) {
+            if (event.getInput().conversation() != null && "Sam".equals(event.getInput().conversation().getKind())) {
+                event.setFunctions(event.getFunctions().and(FunctionSet.bind(List.of(FunctionDefinition.dynamic("say_nothing", "Says nothing.",
+                        new ObjectMapper().createObjectNode().put("type", "object"), (continuation, arguments) -> {
+                            if (arguments != null && arguments.get("fail") != null) {
+                                continuation.fail("It does not work.");
+                            } else {
+                                continuation.complete("You say nothing.");
+                            }
+                        })), this)));
+            }
+        }
+
+        @Override
+        public boolean endsTurn(String function) {
+            return "say_nothing".equals(function);
         }
     }
 
@@ -179,6 +226,63 @@ class ConversationsTest extends PlatformTestBase {
 
         say(sam, "To the north", "Brr");
         assertThat(last().getPromptText()).contains("I sail").doesNotContain("hives");
+    }
+
+    @Test
+    void aConversationCanHaveItsOwnModel() throws Exception {
+        AI other = createAI();
+        Several.other = other;
+        try {
+            assertThat(say(sam, "Hello", "Hi").getModelUsed()).isEqualTo(other.getName());
+            assertThat(say(alex, "Hello", "Hi").getModelUsed()).isNotEqualTo(other.getName());
+            assertThat(chatService.chatModel(joi, sam).getId()).isEqualTo(other.getId());
+            assertThat(chatService.chatModel(joi, alex).getId()).isEqualTo(chatService.chatModel(joi).getId());
+        } finally {
+            Several.other = null;
+        }
+    }
+
+    @Test
+    void aSummaryOfSeveralSpeakersLeavesTheNamesToWhatWasSaid() throws Exception {
+        ChatMessage last = say(sam, "Anna: I sail\nBen: So do I", "Where to?");
+        llm.enqueue(MockLLMResponse.text("Anna and Ben sail."));
+        summarizerService.summarize(joi, last);
+        await(() -> !summaryService.findAllOf(joi, sam).isEmpty());
+        assertThat(last().getPromptText()).contains("\nAnna: I sail\nBen: So do I").doesNotContain("Sam: Anna", "Sam: \n");
+    }
+
+    @Test
+    void aFunctionCanEndTheTurn() throws Exception {
+        llm.enqueue(MockLLMResponse.text("").andToolCall("say_nothing", "{}"));
+        ChatMessage silent = chatService.chat(joi, new TurnInput("Hello", null, false, false).in(sam), null).get(30, TimeUnit.SECONDS).message();
+        assertThat(silent.getResponse()).isNullOrEmpty();
+        assertThat(llm.getCompletionRequests()).hasSize(1);
+        llm.enqueue(MockLLMResponse.text("Goodbye.").andToolCall("say_nothing", "{}"));
+        ChatMessage words = chatService.chat(joi, new TurnInput("Go", null, false, false).in(sam), null).get(30, TimeUnit.SECONDS).message();
+        assertThat(words.getResponse()).isEqualTo("Goodbye.");
+        assertThat(llm.getCompletionRequests()).hasSize(2);
+        // one that fails lets her go on
+        llm.enqueue(MockLLMResponse.text("").andToolCall("say_nothing", "{\"fail\":true}"));
+        assertThat(say(sam, "And now?", "Then I talk.").getResponse()).isEqualTo("Then I talk.");
+        assertThat(llm.getCompletionRequests()).hasSize(4);
+    }
+
+    @Test
+    void aCallWrittenIntoTheWordsIsMadeAndNotShown() throws Exception {
+        StringBuilder shown = new StringBuilder();
+        llm.enqueue(MockLLMResponse.text("Goodbye, 1 < 2.\n\n<call:say_nothing{why:<|\"|>I \"go\"<|\"|>} />"));
+        ChatMessage message = chatService.chat(joi, new TurnInput("Go", null, false, false).in(sam), new ChatService.Listener() {
+            @Override
+            public void onText(String delta) {
+                shown.append(delta);
+            }
+        }).get(30, TimeUnit.SECONDS).message();
+        assertThat(message.getResponse()).isEqualTo("Goodbye, 1 < 2.");
+        assertThat(shown.toString().strip()).isEqualTo("Goodbye, 1 < 2.");
+        assertThat(message.getToolCalls()).contains("say_nothing", "You say nothing.");
+        assertThat(llm.getCompletionRequests()).hasSize(1);
+        // one that is no function of hers is words
+        assertThat(say(sam, "And?", "I write <call:nothing{}> here.").getResponse()).isEqualTo("I write <call:nothing{}> here.");
     }
 
     @Test

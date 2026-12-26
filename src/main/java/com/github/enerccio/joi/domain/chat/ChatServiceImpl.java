@@ -1,5 +1,6 @@
 package com.github.enerccio.joi.domain.chat;
 
+import com.github.enerccio.joi.domain.conversation.Conversations;
 import com.github.enerccio.joi.domain.model.impl.Conversation;
 import com.github.enerccio.joi.defaults.JoiDefaults;
 import com.github.enerccio.joi.domain.chat.turn.*;
@@ -59,6 +60,8 @@ public class ChatServiceImpl implements ChatService, InitializingBean, Disposabl
     @Autowired
     private JoiService joiService;
 
+    @Autowired
+    private Conversations conversations;
     @Autowired
     private PersonaService personaService;
 
@@ -247,7 +250,7 @@ public class ChatServiceImpl implements ChatService, InitializingBean, Disposabl
             throw new IllegalArgumentException("The conversation is of another assistant");
         }
         Place place = Place.of(joi, conversation);
-        AI ai = chatModel(joi);
+        AI ai = chatModel(joi, conversation);
         if (ai == null) {
             throw new NoModelException(joiService.name(joi) + " has no chat model: choose one in her About tab or in User Settings");
         }
@@ -257,7 +260,7 @@ public class ChatServiceImpl implements ChatService, InitializingBean, Disposabl
         if (input.isEvent() && !input.files().isEmpty()) {
             throw new IllegalArgumentException("An event has no files");
         }
-        List<String> images = checkImages(joi, input.images());
+        List<String> images = checkImages(joi, ai, input.images());
         TurnEngine engine = new TurnEngine(joi, ai,
                 new TurnInput(StringUtils.defaultString(input.text()).strip(), StringUtils.defaultIfBlank(input.node(), null), input.speak(),
                         input.pieces(), StringUtils.defaultIfBlank(input.eventKind(), null), images,
@@ -288,10 +291,13 @@ public class ChatServiceImpl implements ChatService, InitializingBean, Disposabl
 
     @Override
     public List<String> checkImages(Joi joi, List<String> images) throws Exception {
+        return checkImages(joi, chatModel(joi), images);
+    }
+
+    private List<String> checkImages(Joi joi, AI ai, List<String> images) throws Exception {
         if (images == null || images.isEmpty()) {
             return List.of();
         }
-        AI ai = chatModel(joi);
         if (ai == null) {
             throw new NoModelException(joiService.name(joi) + " has no chat model: choose one in her About tab or in User Settings");
         }
@@ -487,6 +493,12 @@ public class ChatServiceImpl implements ChatService, InitializingBean, Disposabl
             return null;
         }
         return aiService.findAllForUser().stream().filter(ai -> id.equals(ai.getId())).findFirst().orElse(null);
+    }
+
+    @Override
+    public AI chatModel(Joi joi, Conversation conversation) throws Exception {
+        AI own = conversation == null ? null : conversations.chatModel(joi, conversation);
+        return own != null ? own : chatModel(joi);
     }
 
     @Override

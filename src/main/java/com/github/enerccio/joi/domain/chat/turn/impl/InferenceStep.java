@@ -3,6 +3,7 @@ package com.github.enerccio.joi.domain.chat.turn.impl;
 import com.github.enerccio.joi.domain.chat.JoiInference;
 import com.github.enerccio.llm.commons.domain.service.InferenceSession;
 import com.github.enerccio.joi.domain.components.CallTextGuard;
+import com.github.enerccio.joi.domain.components.WrittenCalls;
 import com.github.enerccio.joi.domain.chat.turn.TurnController;
 import com.github.enerccio.joi.domain.chat.turn.TurnEvents;
 import com.github.enerccio.joi.domain.chat.turn.TurnProperties;
@@ -21,6 +22,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
@@ -94,6 +96,8 @@ public class InferenceStep extends TurnStepBase {
             }
         };
         InferenceRoundCallback callback = new InferenceRoundCallback() {
+            private final WrittenCalls.Filter written = new WrittenCalls.Filter(controller.getFunctions());
+
             @Override
             public void onChunk(ChunkType chunkType, String chunk) {
                 controller.markFirstToken();
@@ -120,6 +124,13 @@ public class InferenceStep extends TurnStepBase {
                         } else {
                             shown = chunk;
                         }
+                    }
+                }
+                if (!reasoning) {
+                    // a call the server did not recognise is not for the user's eyes and ears
+                    shown = written.pass(shown);
+                    if (shown.isEmpty()) {
+                        return;
                     }
                 }
                 deliver(reasoning, shown);
@@ -159,15 +170,24 @@ public class InferenceStep extends TurnStepBase {
                                 return;
                             }
                             released.set(true);
-                            if (!held.isEmpty() && !over.get()) {
-                                deliver(false, held.toString());
+                            String shown = held.isEmpty() ? "" : written.pass(held.toString());
+                            if (!shown.isEmpty() && !over.get()) {
+                                deliver(false, shown);
                             }
                         }
                     }
                 }
+                WrittenCalls.Read read = WrittenCalls.read(text, controller.getFunctions());
+                String rest = written.rest();
+                if (read.calls().isEmpty() && !rest.isEmpty() && !over.get()) {
+                    // it only looked like one
+                    deliver(false, rest);
+                }
+                List<LLMToolCall> all = new ArrayList<>(calls == null ? List.of() : calls);
+                all.addAll(read.calls());
                 if (over.compareAndSet(false, true)) {
                     forget(stopListener);
-                    controller.wrapCallback(() -> answered(controller, noCalls, text, reasoning, calls, usage)).run();
+                    controller.wrapCallback(() -> answered(controller, noCalls, read.text(), reasoning, all, usage)).run();
                 }
             }
 
