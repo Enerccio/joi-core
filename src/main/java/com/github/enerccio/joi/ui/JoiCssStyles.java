@@ -12,6 +12,13 @@ public final class JoiCssStyles {
     /** A row of buttons that keeps its height when they are hidden, so what is under it does not move. */
     public static final String BUTTON_ROW = "button-row";
 
+    /** The button that opens the tabs of the side in a narrow window ({@code SideMenu}). */
+    public static final String SIDE_MENU = "side-menu";
+    /** The tabs it opens. */
+    public static final String SIDE_MENU_TABS = "side-menu-tabs";
+    /** The tabs while they lie over the content. */
+    public static final String SIDE_MENU_OPEN = "side-menu-open";
+
     private JoiCssStyles() {
     }
 

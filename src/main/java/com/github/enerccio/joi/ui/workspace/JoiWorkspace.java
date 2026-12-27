@@ -6,6 +6,7 @@ import com.github.enerccio.joi.loc.J_L;
 import com.github.enerccio.joi.ui.tabs.CoreTab;
 import com.github.enerccio.joi.ui.tabs.TabContributors;
 import com.github.enerccio.joi.ui.tabs.WorkspaceContributor;
+import com.github.enerccio.joi.ui.widgets.SideMenu;
 import com.github.enerccio.joi.ui.workspace.parts.*;
 import com.github.enerccio.llm.commons.domain.security.AdminGuard;
 import com.github.enerccio.llm.commons.domain.security.model.User;
@@ -67,6 +68,7 @@ public class JoiWorkspace implements BaseWorkspace {
     private CoreFeatures features;
 
     private HTabSheet tabs;
+    private SideMenu menu;
 
     // the parts under the keys of the stored state; a key never changes. The parts the application adds and the admin
     // part come in create(), the latter for administrators only (asked of AdminGuard: the session's user does not carry
@@ -105,7 +107,6 @@ public class JoiWorkspace implements BaseWorkspace {
         tabs.setSizeFull();
         tabs.setTabsWidth("260px");
         tabs.setTabsMaxWidth("300px");
-        layout.add(tabs);
 
         Map<Integer, List<WorkspaceContributor.Tab>> byOrder = new TreeMap<>();
         addCoreTab(byOrder, CoreTab.WORKSPACE_JOIS, "jois", PartIcon.JOI, J_L.LABEL_JOIS);
@@ -151,6 +152,8 @@ public class JoiWorkspace implements BaseWorkspace {
             autosave();
         });
         activePart = tabToPart.get(tabs.getSelectedTab());
+        menu = new SideMenu(tabs);
+        layout.add(menu, tabs);
         return layout;
     }
 
@@ -231,6 +234,7 @@ public class JoiWorkspace implements BaseWorkspace {
         }
         // deselects the tab: the listener closes the part of the tab
         tabs.setCustomContent(adminComponent);
+        menu.setText(loc.getValue(J_L.LABEL_ADMIN));
         activePart = adminPart;
         try {
             adminPart.onTabSwitched();

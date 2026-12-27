@@ -3,7 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "node copy-viewer.mjs && vite build"
+    "build": "node copy-viewer.mjs && vite build",
+    "build:photo": "node copy-viewer.mjs && vite build --config vite.photo.config.js"
   },
   "dependencies": {
     "@pixiv/three-vrm": "3.5.5",

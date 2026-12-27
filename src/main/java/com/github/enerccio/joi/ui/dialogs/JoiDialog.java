@@ -20,6 +20,7 @@ import com.github.enerccio.joi.ui.tabs.TabContributors;
 import com.github.enerccio.llm.commons.CssStyles;
 import com.github.enerccio.llm.commons.loc.L;
 import com.github.enerccio.llm.commons.loc.Localization;
+import com.github.enerccio.joi.ui.widgets.SideMenu;
 import com.github.enerccio.llm.commons.ui.widgets.HTabSheet;
 import com.github.enerccio.llm.commons.utils.UIUtils;
 import com.vaadin.flow.component.Component;
@@ -139,7 +140,7 @@ public class JoiDialog extends Dialog {
             }
         });
 
-        VerticalLayout layout = new VerticalLayout(tabs);
+        VerticalLayout layout = new VerticalLayout(new SideMenu(tabs), tabs);
         layout.setSizeFull();
         layout.setPadding(false);
         layout.addClassName(CssStyles.OVERFLOW_HIDDEN);

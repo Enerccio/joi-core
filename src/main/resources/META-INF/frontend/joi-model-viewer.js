@@ -8,6 +8,7 @@
 // they act on the model shown, nothing happens before it is.
 // takeSnapshots(request) renders the snapshots of a model (a close-up of each part described apart in each of its
 // states from the default state, then the whole model bare: the layers of her look off) for the "snapshot-target" URL.
+// takePhoto(request) takes one picture of her as she is posed, for a photo she sends (renderer/photo.html): see there.
 // playSequence(json) plays an animation, steps of VRMA clips at the "animation-src-N" URLs, on the model (now, or once it
 // is shown: a new model plays it again): each step loops or plays once, at its speed, in place or not (the hips keep
 // their spot on the floor, they only go up and down), forwards or backwards, turned by a quaternion around the hips
@@ -58,6 +59,22 @@ const SHOTS = [
   {name: 'face-front', angle: 0, face: true},
   {name: 'face-three-quarter', angle: 35, face: true}
 ];
+
+/** A background that goes from the first colour (above) to the second. */
+function gradient([top, bottom]) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 4;
+  canvas.height = 256;
+  const context = canvas.getContext('2d');
+  const fill = context.createLinearGradient(0, 0, 0, canvas.height);
+  fill.addColorStop(0, top);
+  fill.addColorStop(1, bottom);
+  context.fillStyle = fill;
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
+}
 
 const EMOTIONS = ['happy', 'angry', 'sad', 'relaxed', 'surprised'];
 // how closed the lids are for each state of the eyes
@@ -156,6 +173,14 @@ class JoiModelViewer extends HTMLElement {
       this._renderScene();
       return;
     }
+    this._advance(delta);
+    this._controls.update();
+    this._aimLight(this._camera, this._controls.target);
+    this._renderScene();
+  }
+
+  /** Moves her on by the seconds: the animation, her face, the spring bones. Nothing is drawn. */
+  _advance(delta) {
     if (this._mixer && !this._animationPaused) {
       this._mixer.update(delta);
     }
@@ -168,9 +193,6 @@ class JoiModelViewer extends HTMLElement {
       }
       this._vrm.update(delta);
     }
-    this._controls.update();
-    this._aimLight(this._camera, this._controls.target);
-    this._renderScene();
   }
 
   _renderScene() {
@@ -1143,6 +1165,136 @@ class JoiModelViewer extends HTMLElement {
         this._grid.visible = before.grid;
       }
     }
+  }
+
+  /**
+   * Takes one picture of her in the middle of what she does: moves her on by the seconds without drawing (so it is as quick
+   * on a machine without a GPU, and hair and clothes have settled), points a camera at her and draws once. The loop of the
+   * viewer is stopped: the page is for this picture only.
+   *
+   * @param request {width, height, framing: "face" | "half" | "full", angle: degrees around her from where she faces,
+   *                elevation: degrees above her, seconds: how long she moves first, background: [top, bottom] colours}
+   * @returns the picture, a JPEG as a data URL
+   */
+  takePhoto(request) {
+    if (!this._model || !this._renderer) {
+      throw new Error('No model is shown');
+    }
+    const width = request.width || 768;
+    const height = request.height || 1024;
+    this._renderer.setAnimationLoop(null);
+    this._resize.disconnect();
+    if (this._grid) {
+      this._grid.visible = false;
+    }
+    // her eyes follow this camera, so it is where the picture is taken from while she moves
+    const camera = this._camera;
+    camera.fov = 30;
+    camera.aspect = width / height;
+    const place = () => this._photoCamera(camera, request);
+    if (!this._mixer) {
+      this._lowerArms();
+    }
+    const step = 1 / 30;
+    // at least a second and a half: her face eases into its expression
+    const steps = Math.max(45, Math.round((request.seconds || 0) / step));
+    for (let i = 0; i < steps; i++) {
+      if (i % 15 === 0 || i >= steps - 10) {
+        place();
+      }
+      this._advance(step);
+    }
+    const target = place();
+    this._renderer.setPixelRatio(1);
+    this._renderer.setSize(width, height, false);
+    // a photo is brighter than the preview, whose background is dark
+    this._light.intensity *= 1.25;
+    this._scene.background = gradient(request.background || ['#e9e4df', '#b9aea6']);
+    this._aimLight(camera, target);
+    this._renderer.render(this._scene, camera);
+    return this._renderer.domElement.toDataURL('image/jpeg', 0.9);
+  }
+
+  /** Without an animation a model stands with its arms stretched out: they hang down instead. */
+  _lowerArms() {
+    const humanoid = this._vrm && this._vrm.humanoid;
+    // a VRM 0.x faces the other way in its own space, so its left is on the other side
+    const side = this._vrm && this._vrm.meta && this._vrm.meta.metaVersion === '0' ? -1 : 1;
+    for (const [name, turn] of [['leftUpperArm', -1.2], ['rightUpperArm', 1.2]]) {
+      const bone = humanoid && humanoid.getNormalizedBoneNode(name);
+      if (bone) {
+        bone.rotation.z = turn * side;
+      }
+    }
+  }
+
+  /** Puts the camera where the photo is taken from, by where her bones are now (she may sit or lie). Returns what it looks at. */
+  _photoCamera(camera, request) {
+    const humanoid = this._vrm && this._vrm.humanoid;
+    const at = name => {
+      const bone = humanoid && humanoid.getRawBoneNode(name);
+      return bone ? bone.getWorldPosition(new THREE.Vector3()) : null;
+    };
+    this._model.updateMatrixWorld(true);
+    const box = new THREE.Box3();
+    const head = at('head');
+    if (this._photoHeight === undefined) {
+      this._photoHeight = Math.max(1e-3, new THREE.Box3().setFromObject(this._model).getSize(new THREE.Vector3()).y);
+    }
+    const tall = this._photoHeight;
+    let margin;
+    if (!head) {
+      box.setFromObject(this._model);
+      margin = tall * 0.05;
+    } else if (request.framing === 'face') {
+      // the head bone is at the neck: the face is above it
+      box.expandByPoint(head.clone().add(new THREE.Vector3(0, tall * 0.05, 0)));
+      margin = tall * 0.12;
+    } else if (request.framing === 'half') {
+      ['head', 'chest', 'spine', 'leftUpperArm', 'rightUpperArm'].map(at).filter(Boolean).forEach(p => box.expandByPoint(p));
+      margin = tall * 0.1;
+      box.expandByPoint(head.clone().add(new THREE.Vector3(0, tall * 0.05, 0)));
+    } else {
+      for (const name of Object.keys(humanoid.humanBones)) {
+        const point = at(name);
+        if (point) {
+          box.expandByPoint(point);
+        }
+      }
+      box.expandByPoint(head.clone().add(new THREE.Vector3(0, tall * 0.05, 0)));
+      margin = tall * 0.09;
+    }
+    box.expandByScalar(margin);
+    const target = box.getCenter(new THREE.Vector3());
+    const size = box.getSize(new THREE.Vector3());
+
+    // around her from where she faces: an animation may turn her
+    let facing = 0;
+    const hips = humanoid && humanoid.getNormalizedBoneNode('hips');
+    if (hips) {
+      const turn = hips.getWorldQuaternion(new THREE.Quaternion())
+          .multiply(this._vrm.scene.getWorldQuaternion(new THREE.Quaternion()).invert());
+      const ahead = new THREE.Vector3(0, 0, 1).applyQuaternion(turn);
+      // lying down she faces up or down: the angle is then counted from the front of the model
+      if (Math.hypot(ahead.x, ahead.z) > 0.4) {
+        facing = Math.atan2(ahead.x, ahead.z);
+      }
+    }
+    const angle = facing + THREE.MathUtils.degToRad(request.angle || 0);
+    const elevation = THREE.MathUtils.degToRad(Math.max(-60, Math.min(60, request.elevation || 0)));
+    const fov = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+    const across = Math.abs(Math.cos(angle)) * size.x + Math.abs(Math.sin(angle)) * size.z;
+    const deep = Math.abs(Math.sin(angle)) * size.x + Math.abs(Math.cos(angle)) * size.z;
+    const high = Math.cos(elevation) * size.y + Math.abs(Math.sin(elevation)) * deep;
+    const distance = Math.max(high / 2 / fov, across / 2 / (fov * camera.aspect)) + deep / 2;
+    camera.position.set(target.x + Math.sin(angle) * Math.cos(elevation) * distance, target.y + Math.sin(elevation) * distance,
+        target.z + Math.cos(angle) * Math.cos(elevation) * distance);
+    camera.near = distance / 100;
+    camera.far = distance * 100;
+    camera.updateProjectionMatrix();
+    camera.lookAt(target);
+    camera.updateMatrixWorld(true);
+    return target;
   }
 
   /** Points the camera at the target from the angle (degrees around the model, 0 = its front) and takes the image. */

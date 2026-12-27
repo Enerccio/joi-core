@@ -129,6 +129,14 @@
         <property name="blender" value="${joi.blender:}" />
     </bean>
 
+    <!-- photos of a body, taken on the server with a browser (joi.browser = JOI_BROWSER, empty: Chrome.app on macOS, else a Chromium on the PATH)
+         and the page in the folder joi.photo-page = JOI_PHOTO_PAGE (renderer/, npm run build:photo; empty: no photos); one at a time -->
+    <bean class="com.github.enerccio.joi.domain.service.impl.BodyCameraImpl">
+        <property name="browser" value="${joi.browser:}" />
+        <property name="browserArgs" value="${joi.browser-args:}" />
+        <property name="page" value="${joi.photo-page:}" />
+    </bean>
+
     <!-- the images the user sends with a message: kept as scaled JPEGs, described by a model that sees when the chat model cannot -->
     <bean class="com.github.enerccio.joi.domain.service.impl.ChatImageServiceImpl" />
     <bean class="com.github.enerccio.joi.domain.chat.ToolImages" />

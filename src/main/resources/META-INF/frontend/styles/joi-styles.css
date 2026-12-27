@@ -19,6 +19,72 @@
     stroke-linejoin: round;
 }
 
+/* the tabs at the side (HTabSheet with a SideMenu): in a window as narrow as a phone a button above opens them over the content */
+.side-menu {
+    display: none;
+}
+
+@media (max-width: 767px) {
+    .side-menu {
+        display: inline-flex;
+        flex: none;
+        align-self: flex-start;
+        max-width: 100%;
+        margin: 0;
+        font-size: var(--lumo-font-size-l);
+    }
+
+    /* every margin inside another costs the width of a word */
+    vaadin-vertical-layout:has(> .side-menu) {
+        padding: var(--lumo-space-xs);
+        gap: var(--lumo-space-xs);
+    }
+
+    .side-menu-tabs > :last-child vaadin-tabsheet {
+        --vaadin-scroller-padding-block: var(--lumo-space-xs);
+        --vaadin-scroller-padding-inline: var(--lumo-space-xs);
+    }
+
+    /* filters beside each other */
+    .side-menu-tabs > :last-child vaadin-horizontal-layout:has(> vaadin-select, > vaadin-combo-box) {
+        flex-wrap: wrap;
+    }
+
+    .side-menu-tabs {
+        position: relative;
+        flex: 1 1 0;
+        min-height: 0;
+    }
+
+    /* the column of the tabs; its width and that of the tabs are inline styles */
+    .side-menu-tabs > :first-child {
+        display: none;
+        position: absolute;
+        inset: 0;
+        z-index: 2;
+        width: 100% !important;
+        max-width: none !important;
+        box-sizing: border-box;
+        overflow: auto;
+        background: var(--lumo-base-color);
+    }
+
+    .side-menu-tabs > :first-child > vaadin-tabs {
+        flex: 1 0 auto !important;
+        width: 100% !important;
+        max-width: none !important;
+        height: auto !important;
+    }
+
+    .side-menu-tabs.side-menu-open > :first-child {
+        display: flex;
+    }
+
+    .side-menu-tabs.side-menu-open > :last-child {
+        visibility: hidden;
+    }
+}
+
 .button-row {
     min-height: var(--lumo-size-m);
 }
@@ -318,6 +384,29 @@
     min-width: 16rem;
     padding-left: var(--lumo-space-s);
     box-sizing: border-box;
+}
+
+/* no room beside each other: the preview above, the editor under it; the shares are inline styles of the divider */
+@media (max-width: 767px) {
+    .editor-split {
+        flex-direction: column;
+    }
+
+    .editor-split::part(splitter) {
+        display: none;
+    }
+
+    .editor-split > * {
+        flex: 3 1 0 !important;
+        width: 100%;
+        min-height: 0;
+    }
+
+    .editor-split > .model-viewer {
+        flex: 2 1 0 !important;
+        order: -1;
+        padding-left: 0;
+    }
 }
 
 .model-viewer {
