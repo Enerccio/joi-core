@@ -7,6 +7,7 @@ import com.github.enerccio.joi.domain.bodies.Outfit;
 import com.github.enerccio.joi.domain.chat.turn.CoreToolOrder;
 import com.github.enerccio.joi.domain.chat.turn.TurnControllerEvent;
 import com.github.enerccio.joi.domain.chat.turn.TurnToolProvider;
+import com.github.enerccio.joi.domain.conversation.Conversations;
 import com.github.enerccio.joi.domain.model.impl.Body;
 import com.github.enerccio.joi.domain.model.impl.Joi;
 import com.github.enerccio.joi.domain.service.BodyService;
@@ -43,6 +44,9 @@ public class BodyTools implements TurnToolProvider {
     public static final String SWITCH_BODY = "switch_body";
 
     @Autowired
+    private Conversations conversations;
+
+    @Autowired
     private BodyService bodyService;
 
     private final ObjectMapper jackson = new ObjectMapper();
@@ -74,7 +78,8 @@ public class BodyTools implements TurnToolProvider {
         functions.add(setOutfit(joi, profile, secret));
         functions.add(listBodies(joi, profile, secret));
         functions.add(switchBody(joi, profile, bodies, secret));
-        event.setFunctions(event.getFunctions().and(FunctionSet.bind(functions, this)));
+        event.setFunctions(event.getFunctions().and(FunctionSet.bind(conversations.offered(joi,
+                event.getInput() == null ? null : event.getInput().conversation(), functions), this)));
     }
 
     @Override

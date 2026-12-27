@@ -13,6 +13,7 @@ import com.github.enerccio.llm.commons.domain.service.inference.LLMChatMessage;
 import java.nio.file.Path;
 import java.util.Collection;
 import java.util.List;
+import java.util.Set;
 
 /**
  * The workspace of an assistant: a folder of files of her own (notes, drafts, what her tasks write), kept between her turns, behind the
@@ -66,6 +67,9 @@ public interface JoiWorkspaceService {
 
     /** The file functions of her turns and her tasks (list, read, write, append, replace, grep, move, copy, unzip, merge, delete). */
     FunctionSet fileTools(VirtualFileSystem files);
+
+    /** As above without the functions of these names. */
+    FunctionSet fileTools(VirtualFileSystem files, Set<String> without);
 
     /** {@link #imageTools(VirtualFileSystem, ShownImages)} on the workspace as the access sees it. */
     default FunctionSet imageTools(Joi joi, Access access, ShownImages shown) throws Exception {

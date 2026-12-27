@@ -78,7 +78,7 @@ public class PrepareStep extends TurnStepBase {
             boolean seen = body && conversations.seen(joi, conversation);
             controller.getProperties().put(TurnProperties.SEEN, seen);
             // a private turn reads the private descriptions of her body where the user wrote them
-            data.setBody(body ? bodyService.prompt(joi, profile, last, local, seen) : null);
+            data.setBody(body ? bodyService.prompt(joi, profile, last, local, seen, conversations.withheld(joi, conversation)) : null);
             String state = body ? bodyService.state(joi, profile, last, local, seen) : null;
             if (state != null) {
                 controller.getProperties().put(TurnProperties.BODY_STATE, state);

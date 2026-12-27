@@ -8,6 +8,7 @@ import com.github.enerccio.llm.commons.domain.service.inference.LLMChatMessage;
 
 import java.util.Date;
 import java.util.List;
+import java.util.Set;
 
 /**
  * What the application knows of a conversation and the core needs for its prompts. A bean the application registers when it wants something
@@ -42,6 +43,14 @@ public interface ConversationContext {
      */
     default boolean seen(Joi joi, Conversation conversation) throws Exception {
         return true;
+    }
+
+    /**
+     * The names of functions of the core she does not have in the conversation: any of those of her body, her mood and her files. Her prompt
+     * then names no other bodies, outfits or parts to switch. The same in every turn, but for a choice the user makes.
+     */
+    default Set<String> withheld(Joi joi, Conversation conversation) throws Exception {
+        return Set.of();
     }
 
     /** The model she talks with in the conversation, one of the user's; null for her own, as everywhere else ({@code ChatService.chatModel}). */

@@ -10,8 +10,10 @@ import com.github.enerccio.joi.domain.summary.StoryClock;
 import com.github.enerccio.joi.domain.summary.SummaryDays;
 import com.github.enerccio.joi.domain.templates.JoiTemplateData;
 import com.github.enerccio.llm.commons.domain.model.impl.AI;
+import com.github.enerccio.llm.commons.domain.service.function.FunctionDefinition;
 import com.github.enerccio.llm.commons.domain.service.inference.LLMChatMessage;
 import com.github.enerccio.llm.commons.utils.AppClock;
+import java.util.Set;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -67,6 +69,17 @@ public class Conversations {
     /** See {@link ConversationContext#seen}. */
     public boolean seen(Joi joi, Conversation conversation) throws Exception {
         return context().seen(joi, conversation);
+    }
+
+    /** See {@link ConversationContext#withheld}. */
+    public Set<String> withheld(Joi joi, Conversation conversation) throws Exception {
+        return context().withheld(joi, conversation);
+    }
+
+    /** The functions without those that are {@link ConversationContext#withheld}. */
+    public List<FunctionDefinition> offered(Joi joi, Conversation conversation, List<FunctionDefinition> functions) throws Exception {
+        Set<String> withheld = withheld(joi, conversation);
+        return functions.stream().filter(function -> !withheld.contains(function.getName())).toList();
     }
 
     /** See {@link ConversationContext#chatModel}. */

@@ -124,10 +124,15 @@ public class JoiWorkspaceServiceImpl implements JoiWorkspaceService {
 
     @Override
     public FunctionSet fileTools(VirtualFileSystem files) {
+        return fileTools(files, Set.of());
+    }
+
+    @Override
+    public FunctionSet fileTools(VirtualFileSystem files, Set<String> without) {
         AgentFileToolsImpl tools = new AgentFileToolsImpl(files);
         FunctionSet all = inferenceServices.getFunctionRegistry().bind(AgentFileTools.class, tools);
         // the same functions as an agent's, without the two for the results of commands
-        List<FunctionDefinition> offered = all.getDefinitions().stream().filter(definition -> !NOT_OFFERED.contains(definition.getName())).toList();
+        List<FunctionDefinition> offered = all.getDefinitions().stream().filter(definition -> !NOT_OFFERED.contains(definition.getName()) && !without.contains(definition.getName())).toList();
         return FunctionSet.bind(offered, tools);
     }
 

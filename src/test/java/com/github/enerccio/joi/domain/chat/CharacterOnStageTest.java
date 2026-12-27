@@ -12,6 +12,7 @@ import com.github.enerccio.joi.domain.service.JoiService;
 import com.github.enerccio.joi.domain.service.ModelService;
 import com.github.enerccio.llm.commons.test.PlatformTestBase;
 import com.github.enerccio.llm.commons.test.llm.MockLLMResponse;
+import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -63,9 +64,13 @@ class CharacterOnStageTest extends PlatformTestBase {
     @Test
     void herPromptNamesNoMovementWhenSheIsNotSeen() throws Exception {
         Joi now = joiService.find(joi.getId());
-        assertThat(bodyService.prompt(now, null, null, false, true)).contains("Expressions your face can show", "and your stance,", "set_stance");
+        assertThat(bodyService.prompt(now, null, null, false, true, Set.of())).contains("Expressions your face can show", "and your stance,", "set_stance");
         assertThat(bodyService.state(now, null, null, false, true)).contains("You hold no stance now");
-        assertThat(bodyService.prompt(now, null, null, false, false)).contains("Your outfits:").doesNotContain("Expressions", "stance", "play_animation");
+        assertThat(bodyService.prompt(now, null, null, false, false, Set.of())).contains("Your outfits:").doesNotContain("Expressions", "stance", "play_animation");
+        // what she cannot change is not told either
+        assertThat(bodyService.prompt(now, null, null, false, true, Set.of())).contains("Your other bodies: ", "Your outfits: ", "Parts you can switch: ");
+        assertThat(bodyService.prompt(now, null, null, false, true, Set.of("switch_body", "set_outfit", "change_body_part"))).contains("You are in your body")
+                .doesNotContain("Your other bodies", "Your outfits", "Parts you can switch");
         assertThat(bodyService.state(now, null, null, false, false)).contains("[Your body now:").doesNotContain("stance");
     }
 

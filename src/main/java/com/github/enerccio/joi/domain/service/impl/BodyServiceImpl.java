@@ -1,5 +1,6 @@
 package com.github.enerccio.joi.domain.service.impl;
 
+import com.github.enerccio.joi.domain.chat.BodyTools;
 import com.github.enerccio.joi.domain.conversation.Conversations;
 import com.github.enerccio.joi.domain.summary.SummaryDays;
 import com.github.enerccio.joi.defaults.JoiDefaults;
@@ -645,13 +646,22 @@ public class BodyServiceImpl extends ExtendableServiceImpl<Body, BodyRepository>
     @Override
     @CommonTxReadOnly
     public String prompt(Joi joi, String profile, String from, boolean secret) throws Exception {
-        return prompt(joi, profile, from, secret, true);
+        return prompt(joi, profile, from, secret, true, Set.of());
     }
 
     @Override
     @CommonTxReadOnly
-    public String prompt(Joi joi, String profile, String from, boolean secret, boolean seen) throws Exception {
+    public String prompt(Joi joi, String profile, String from, boolean secret, boolean seen, Set<String> withheld) throws Exception {
         BodyTemplateData data = data(joi, profile, from, secret, seen);
+        if (data != null && withheld.contains(BodyTools.SET_OUTFIT)) {
+            data.setOutfits(null);
+        }
+        if (data != null && withheld.contains(BodyTools.CHANGE_BODY_PART)) {
+            data.setPartChoices(null);
+        }
+        if (data != null && withheld.contains(BodyTools.SWITCH_BODY)) {
+            data.setOtherBodies(null);
+        }
         return data == null ? null : personaService.render(joiService.find(joi.getId()), JoiPromptField.BODY_PROMPT, data).strip();
     }
 

@@ -108,8 +108,9 @@ public class WorkspaceTools implements TurnToolProvider {
         }
         more.add(listImages(joi, conversation, access, now));
         more.add(saveImage(joi, conversation, files, access, now));
-        FunctionSet functions = event.getFunctions().and(workspaceService.fileTools(files)).and(FunctionSet.bind(more, this));
-        if (event.getAi() != null && event.getAi().isMultimodal()) {
+        FunctionSet functions = event.getFunctions().and(workspaceService.fileTools(files, conversations.withheld(joi, conversation)))
+                .and(FunctionSet.bind(conversations.offered(joi, conversation, more), this));
+        if (event.getAi() != null && event.getAi().isMultimodal() && !conversations.withheld(joi, conversation).contains(VIEW_IMAGE)) {
             // a model that does not see images is not offered the function, the model is known: the pictures come in a message after
             // the results of the round (afterRound)
             ShownImages shown = new ShownImages();

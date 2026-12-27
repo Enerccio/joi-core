@@ -11,6 +11,7 @@ import com.github.enerccio.llm.commons.domain.service.ExtendableService;
 
 import java.io.File;
 import java.util.List;
+import java.util.Set;
 
 /** The bodies of the assistants (see {@code DESIGN.md} → Bodies). */
 public interface BodyService extends ExtendableService<Body, BodyRepository> {
@@ -180,8 +181,11 @@ public interface BodyService extends ExtendableService<Body, BodyRepository> {
     /** As above for a turn, private or not (see {@link #appearance(Body, String, boolean)}). */
     String prompt(Joi joi, String profile, String from, boolean secret) throws Exception;
 
-    /** @param seen whether the user can see her move in the turn; when not, her expressions and stances are not told */
-    String prompt(Joi joi, String profile, String from, boolean secret, boolean seen) throws Exception;
+    /**
+     * @param seen     whether the user can see her move in the turn; when not, her expressions and stances are not told
+     * @param withheld the names of functions she does not have: what she would change with those of her body is not told
+     */
+    String prompt(Joi joi, String profile, String from, boolean secret, boolean seen, Set<String> withheld) throws Exception;
 
     /**
      * The state of her body now ({@code BODY_STATE}, a template), for the newest message only: the outfit she wears, the state of her

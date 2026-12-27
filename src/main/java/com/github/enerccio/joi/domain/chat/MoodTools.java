@@ -5,6 +5,7 @@ import com.github.enerccio.joi.domain.chat.turn.TurnControllerEvent;
 import com.github.enerccio.joi.domain.chat.turn.TurnToolProvider;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.github.enerccio.joi.domain.conversation.Conversations;
 import com.github.enerccio.joi.domain.model.impl.Joi;
 import com.github.enerccio.joi.domain.persona.Mood;
 import com.github.enerccio.joi.domain.service.PersonaService;
@@ -33,6 +34,9 @@ public class MoodTools implements TurnToolProvider {
     public static final String SET_MOOD = "set_mood";
 
     @Autowired
+    private Conversations conversations;
+
+    @Autowired
     private ChatService chatService;
 
     @Autowired
@@ -50,7 +54,8 @@ public class MoodTools implements TurnToolProvider {
         Joi joi = event.getJoi();
         List<Mood> moods = personaService.moods();
         // always offered (see AnimationTools): the tools come before the history in the prompt
-        event.setFunctions(event.getFunctions().and(FunctionSet.bind(List.of(setMood(joi, moods)), this)));
+        event.setFunctions(event.getFunctions().and(FunctionSet.bind(conversations.offered(joi,
+                event.getInput() == null ? null : event.getInput().conversation(), List.of(setMood(joi, moods))), this)));
     }
 
     @Override
