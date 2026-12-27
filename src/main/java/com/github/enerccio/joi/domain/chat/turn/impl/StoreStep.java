@@ -4,6 +4,7 @@ import com.github.enerccio.joi.domain.service.MemoryService;
 import com.github.enerccio.joi.domain.settings.CoreFeatures;
 import com.github.enerccio.joi.domain.chat.MadeFiles;
 import com.github.enerccio.joi.domain.chat.ToolUsage;
+import com.github.enerccio.joi.domain.chat.turn.SaidPart;
 import com.github.enerccio.joi.domain.chat.turn.TurnController;
 import com.github.enerccio.joi.domain.chat.turn.TurnEvents;
 import com.github.enerccio.joi.domain.chat.turn.TurnProperties;
@@ -59,6 +60,7 @@ public class StoreStep extends TurnStepBase {
             message.setEventKind(controller.getInput().eventKind());
             message.setSentAt(sent);
             message.setInput(PayloadStep.inputText(controller));
+            message.setShown(SaidPart.toJson(controller.getInput().shown()));
             if (features.keepsSentMessages() && controller.getProperties().get(TurnProperties.ADDITION) instanceof String addition) {
                 message.setAddition(addition);
             }

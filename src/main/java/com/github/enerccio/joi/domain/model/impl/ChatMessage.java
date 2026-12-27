@@ -65,6 +65,14 @@ public class ChatMessage extends ExtendableEntity {
     @Transient
     private String input;
 
+    /**
+     * What a chat shows in place of {@link #input} ({@link com.github.enerccio.joi.domain.chat.turn.SaidPart}, JSON), when the user did something rather than
+     * wrote it or said more than one thing; null when the input is what they wrote.
+     */
+    @ExtendedAttribute
+    @Transient
+    private String shown;
+
     /** The kind of the event ({@code node.connected}, {@code timer}...), null for the user's words. */
     @ExtendedAttribute
     @Transient
@@ -263,6 +271,20 @@ public class ChatMessage extends ExtendableEntity {
 
     public void setPrivateMode(boolean privateMode) {
         this.privateMode = privateMode;
+    }
+
+    /** What the user said or did, as a chat shows it: the input, when nothing else is stored. */
+    public java.util.List<com.github.enerccio.joi.domain.chat.turn.SaidPart> shownParts() {
+        java.util.List<com.github.enerccio.joi.domain.chat.turn.SaidPart> parts = com.github.enerccio.joi.domain.chat.turn.SaidPart.fromJson(shown);
+        return parts.isEmpty() ? java.util.List.of(new com.github.enerccio.joi.domain.chat.turn.SaidPart(input, false, imageUuids(), sentFilePaths())) : parts;
+    }
+
+    public String getShown() {
+        return shown;
+    }
+
+    public void setShown(String shown) {
+        this.shown = shown;
     }
 
     public String getInput() {

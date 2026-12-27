@@ -207,6 +207,14 @@ public interface ChatService {
      */
     int stop(Joi joi, Conversation conversation);
 
+    /**
+     * Takes back the turns that run or wait in the conversation (null for the only one) and whose reply is not stored yet, to ask anew: nothing of them is
+     * stored, what she had shown is gone, and so are the memories and files she had made. Each ends as one that was cancelled.
+     *
+     * @return the ids of the turns that are taken back ({@link Feed}); one whose reply was stored in the same moment ends as it would have
+     */
+    java.util.List<String> withdraw(Joi joi, Conversation conversation);
+
     /** Whether a turn of the conversation (null for the only one) runs or waits. */
     boolean busy(Joi joi, Conversation conversation);
 

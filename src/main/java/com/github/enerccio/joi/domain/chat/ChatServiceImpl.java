@@ -90,6 +90,14 @@ public class ChatServiceImpl implements ChatService, InitializingBean, Disposabl
     @Autowired
     private TurnToolProviders toolProviders;
 
+    @Autowired
+    @org.springframework.context.annotation.Lazy
+    private com.github.enerccio.joi.domain.service.MemoryService memoryService;
+
+    @Autowired
+    @org.springframework.context.annotation.Lazy
+    private com.github.enerccio.joi.domain.service.JoiWorkspaceService workspaceService;
+
     /** A conversation of an assistant, by the ids; the conversation is null for the only one. */
     private record Place(Long joi, Long conversation) {
         static Place of(Joi joi, Conversation conversation) {
@@ -265,7 +273,7 @@ public class ChatServiceImpl implements ChatService, InitializingBean, Disposabl
                 new TurnInput(StringUtils.defaultString(input.text()).strip(), StringUtils.defaultIfBlank(input.node(), null), input.speak(),
                         input.pieces(), StringUtils.defaultIfBlank(input.eventKind(), null), images,
                         // a turn from no node is in the profile she was in last
-                        input.profile() != null ? input.profile() : profileService.last(joi), conversation, input.files()),
+                        input.profile() != null ? input.profile() : profileService.last(joi), conversation, input.files(), input.shown()),
                 listener == null ? new Listener() {
                 } : listener, RequestContextHolder.getRequestAttributes());
         running.add(engine);
@@ -324,6 +332,20 @@ public class ChatServiceImpl implements ChatService, InitializingBean, Disposabl
             }
         }
         return stopped;
+    }
+
+    @Override
+    public List<String> withdraw(Joi joi, Conversation conversation) {
+        Place place = Place.of(joi, conversation);
+        List<String> withdrawn = new ArrayList<>();
+        for (TurnEngine engine : running) {
+            if (engine.place.equals(place) && engine.message == null) {
+                engine.withdrawn = true;
+                engine.token.cancel();
+                withdrawn.add(engine.runId);
+            }
+        }
+        return withdrawn;
     }
 
     @Override
@@ -630,6 +652,8 @@ public class ChatServiceImpl implements ChatService, InitializingBean, Disposabl
         private final StringBuffer roundReasoning = new StringBuffer();
         /** Stopped by {@link ChatService#stop}: what was shown is stored. */
         private volatile boolean keepShown;
+        /** Taken back by {@link ChatService#withdraw}: nothing of it stays. */
+        private volatile boolean withdrawn;
         private volatile long promptTokens;
         private volatile long completionTokens;
         private volatile long textMs = -1;
@@ -747,7 +771,7 @@ public class ChatServiceImpl implements ChatService, InitializingBean, Disposabl
          * A turn that is stopped, or failed before it did anything, stores nothing.
          */
         private boolean keepWhatHappened() {
-            if (keepShown && message == null && token.isCancelled() && !partialTried.get()) {
+            if (keepShown && !withdrawn && message == null && token.isCancelled() && !partialTried.get()) {
                 String shown = roundText.toString().strip();
                 if (!shown.isEmpty() || !roundReasoning.isEmpty() && StringUtils.isNotBlank(reply)) {
                     String before = reply;
@@ -800,6 +824,9 @@ public class ChatServiceImpl implements ChatService, InitializingBean, Disposabl
                 return;
             }
             boolean partial = Boolean.TRUE.equals(properties.get(TurnProperties.PARTIAL));
+            if (withdrawn && message == null) {
+                forget();
+            }
             try {
                 job.finish(partial ? failure == null ? JobStatus.CANCELLED : JobStatus.FAILED : message != null ? JobStatus.COMPLETED : failure != null ? JobStatus.FAILED : JobStatus.CANCELLED);
                 running.remove(this);
@@ -817,6 +844,20 @@ public class ChatServiceImpl implements ChatService, InitializingBean, Disposabl
                 }
             } finally {
                 ended.complete(null);
+            }
+        }
+
+        /** What she made in a turn that is taken back goes with it, as with a message that is taken back. */
+        private void forget() {
+            try {
+                if (properties.get(TurnProperties.MEMORIES_MADE) instanceof List<?> made && !made.isEmpty()) {
+                    memoryService.deleteMemories(joi, made.stream().map(Long.class::cast).toList());
+                }
+                if (properties.get(TurnProperties.FILES_MADE) instanceof MadeFiles made && !made.created().isEmpty()) {
+                    workspaceService.delete(joi, conversations.memoryScope(joi, input.conversation()), made.created());
+                }
+            } catch (Exception e) {
+                log.warn("What a turn that was taken back had made could not be deleted: {}", e.getMessage(), e);
             }
         }
 

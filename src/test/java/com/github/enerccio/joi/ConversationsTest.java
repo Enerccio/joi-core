@@ -3,6 +3,7 @@ package com.github.enerccio.joi;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.github.enerccio.joi.domain.chat.ChatService;
 import com.github.enerccio.joi.domain.chat.turn.TurnControllerEvent;
+import com.github.enerccio.joi.domain.chat.turn.SaidPart;
 import com.github.enerccio.joi.domain.chat.turn.TurnInput;
 import com.github.enerccio.joi.domain.chat.turn.TurnToolProvider;
 import com.github.enerccio.joi.domain.collections.MemoryImportance;
@@ -472,6 +473,28 @@ class ConversationsTest extends PlatformTestBase {
             assertThat(turn.get(20, TimeUnit.SECONDS).message().getResponse()).isEqualTo("All of it at once");
             assertThat(chatMessageService.findLatest(joi, alex, 50)).hasSize(i + 1);
         }
+    }
+
+    @Test
+    void aTurnThatIsWithdrawnLeavesNothing() throws Exception {
+        java.util.concurrent.CountDownLatch gate = new java.util.concurrent.CountDownLatch(1);
+        // she wrote something down, and is about to answer
+        llm.enqueue(MockLLMResponse.toolCall("remember", "{\"text\":\"Alex likes tea\",\"keywords\":\"tea\"}"), MockLLMResponse.text("Noted").waitFor(gate),
+                MockLLMResponse.text("Coffee then"));
+        var turn = chatService.chat(joi, new TurnInput("I like tea", null, false, false).in(alex), null);
+        await(() -> llm.getCompletionRequests().size() == 2);
+        assertThat(memoryService.findAll(joi)).hasSize(1);
+        assertThat(chatService.withdraw(joi, sam)).isEmpty();
+        assertThat(chatService.withdraw(joi, alex)).hasSize(1);
+        assertThatThrownBy(() -> turn.get(20, TimeUnit.SECONDS)).isInstanceOf(java.util.concurrent.CancellationException.class);
+        gate.countDown();
+        assertThat(chatMessageService.findLatest(joi, alex, 5)).isEmpty();
+        assertThat(memoryService.findAll(joi)).isEmpty();
+        List<SaidPart> parts = List.of(new SaidPart("I like tea", false, null, null), new SaidPart("You pour a coffee", true, null, null));
+        ChatMessage anew = chatService.chat(joi, new TurnInput("I like tea\n(Alex pours a coffee)", null, false, false).in(alex).shownAs(parts), null)
+                .get(20, TimeUnit.SECONDS).message();
+        assertThat(anew.getInput()).isEqualTo("I like tea\n(Alex pours a coffee)");
+        assertThat(chatMessageService.find(anew.getId()).shownParts()).isEqualTo(parts);
     }
 
     @Test

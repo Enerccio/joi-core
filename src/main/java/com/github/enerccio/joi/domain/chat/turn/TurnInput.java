@@ -16,18 +16,36 @@ import java.util.List;
  * @param images    the uuids of the images the user sent with the words (see {@code ChatImageService}), empty for none; never for an event
  * @param files     the paths of the files the user sent with the words, in her workspace ({@code JoiWorkspaceService.receive}), empty for none; never
  *                  for an event
+ * @param shown     what a chat shows in place of {@code text}, when the user did something rather than wrote it or said more than one thing (stored with
+ *                  the message, {@code ChatMessage.shownParts}); empty when the text is what they wrote
  */
 public record TurnInput(String text, String node, boolean speak, boolean pieces, String eventKind, List<String> images, String profile,
-                        Conversation conversation, List<String> files) {
+                        Conversation conversation, List<String> files, List<SaidPart> shown) {
 
     public TurnInput {
         images = images == null ? List.of() : List.copyOf(images);
         files = files == null ? List.of() : List.copyOf(files);
+        shown = shown == null ? List.of() : List.copyOf(shown);
+    }
+
+    public TurnInput(String text, String node, boolean speak, boolean pieces, String eventKind, List<String> images, String profile,
+                     Conversation conversation, List<String> files) {
+        this(text, node, speak, pieces, eventKind, images, profile, conversation, files, null);
     }
 
     public TurnInput(String text, String node, boolean speak, boolean pieces, String eventKind, List<String> images, String profile,
                      Conversation conversation) {
         this(text, node, speak, pieces, eventKind, images, profile, conversation, List.of());
+    }
+
+    /** The same, shown to the user as this; empty for the text. */
+    public TurnInput shownAs(List<SaidPart> shown) {
+        return new TurnInput(text, node, speak, pieces, eventKind, images, profile, conversation, files, shown);
+    }
+
+    /** What a chat shows of it. */
+    public List<SaidPart> shownParts() {
+        return shown.isEmpty() ? List.of(new SaidPart(text, false, images, files)) : shown;
     }
 
     /** In the only conversation of the character. */
@@ -37,12 +55,12 @@ public record TurnInput(String text, String node, boolean speak, boolean pieces,
 
     /** The same, said in the conversation; null for the only one of the character. */
     public TurnInput in(Conversation conversation) {
-        return new TurnInput(text, node, speak, pieces, eventKind, images, profile, conversation, files);
+        return new TurnInput(text, node, speak, pieces, eventKind, images, profile, conversation, files, shown);
     }
 
     /** The same, with files the user sent. */
     public TurnInput withFiles(List<String> files) {
-        return new TurnInput(text, node, speak, pieces, eventKind, images, profile, conversation, files);
+        return new TurnInput(text, node, speak, pieces, eventKind, images, profile, conversation, files, shown);
     }
 
     /** What an event or a message without images asks for. */
@@ -56,7 +74,7 @@ public record TurnInput(String text, String node, boolean speak, boolean pieces,
 
     /** The same, from a node in this profile (see {@code ProfileService}); null for the default one. */
     public TurnInput withProfile(String profile) {
-        return new TurnInput(text, node, speak, pieces, eventKind, images, profile, conversation, files);
+        return new TurnInput(text, node, speak, pieces, eventKind, images, profile, conversation, files, shown);
     }
 
     /** The user's words. */
