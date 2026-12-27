@@ -24,6 +24,11 @@ public interface TurnToolProvider {
         return false;
     }
 
+    /** Whether its functions only move her body: they are left out of a turn in which nobody can see her ({@code ConversationContext.seen}). */
+    default boolean needsSight() {
+        return false;
+    }
+
     /**
      * Adds its functions with {@code event.setFunctions(event.getFunctions().and(mine))}. One that fails is left out of the turn, which
      * goes on.

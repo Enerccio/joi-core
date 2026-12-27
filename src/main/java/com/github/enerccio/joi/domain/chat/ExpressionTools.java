@@ -51,6 +51,11 @@ public class ExpressionTools implements TurnToolProvider {
     }
 
     @Override
+    public boolean needsSight() {
+        return true;
+    }
+
+    @Override
     public void collect(TurnControllerEvent event) throws Exception {
         Joi joi = event.getJoi();
         Body body = bodyService.active(joi, event.getInput() == null ? null : event.getInput().profile());

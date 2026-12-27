@@ -48,8 +48,9 @@ public class TurnToolProviders implements SmartInitializingSingleton {
     /** Has every provider add its functions; one that fails is left out (she can still talk), and a stopped turn asks no more of them. */
     public void collect(TurnControllerEvent event) {
         boolean body = hasBody(event);
+        boolean seen = body && isSeen(event);
         for (TurnToolProvider provider : all()) {
-            if (provider.needsBody() && !body) {
+            if (provider.needsBody() && !body || provider.needsSight() && !seen) {
                 continue;
             }
             if (event.getCancellationToken().isCancelled()) {
@@ -68,6 +69,19 @@ public class TurnToolProviders implements SmartInitializingSingleton {
             return conversations.body(event.getJoi(), event.getInput().conversation());
         } catch (Exception e) {
             log.warn("Whether she has a body in the conversation is not known: {}", e.getMessage(), e);
+            return true;
+        }
+    }
+
+    /** As her prompt was made for in this turn; for an alert, which has none, as it is now. */
+    private boolean isSeen(TurnControllerEvent event) {
+        if (event.getProperties().get(TurnProperties.SEEN) instanceof Boolean seen) {
+            return seen;
+        }
+        try {
+            return conversations.seen(event.getJoi(), event.getInput().conversation());
+        } catch (Exception e) {
+            log.warn("Whether she is seen in the conversation is not known: {}", e.getMessage(), e);
             return true;
         }
     }

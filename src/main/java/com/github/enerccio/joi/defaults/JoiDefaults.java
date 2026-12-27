@@ -451,8 +451,8 @@ Answer with the description only, no JSON and no preface: what she wears and how
      */
     public String bodyPrompt() {
         return """
-{{#profile}}You are in "{{.}}" now. {{/profile}}You are in your body "{{bodyName}}". What you wear and how you look in it now, and \
-your stance, are told with the newest message, in [Your body now: ...].{{#expressions}}
+{{#profile}}You are in "{{.}}" now. {{/profile}}You are in your body "{{bodyName}}". What you wear and how you look in it now\
+{{#if seen}}, and your stance,{{/if}} are told with the newest message, in [Your body now: ...].{{#expressions}}
 Expressions your face can show: {{.}}.{{/expressions}}{{#outfits}}
 Your outfits: {{.}}.{{/outfits}}{{#partChoices}}
 Parts you can switch: {{.}}.{{/partChoices}}{{#otherBodies}}

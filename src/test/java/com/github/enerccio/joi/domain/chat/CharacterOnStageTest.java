@@ -59,6 +59,16 @@ class CharacterOnStageTest extends PlatformTestBase {
         return stage.of(joi).subList(before, stage.of(joi).size());
     }
 
+    /** What is only movement is left out when she is not seen: her clothes and the look of her body stay. */
+    @Test
+    void herPromptNamesNoMovementWhenSheIsNotSeen() throws Exception {
+        Joi now = joiService.find(joi.getId());
+        assertThat(bodyService.prompt(now, null, null, false, true)).contains("Expressions your face can show", "and your stance,", "set_stance");
+        assertThat(bodyService.state(now, null, null, false, true)).contains("You hold no stance now");
+        assertThat(bodyService.prompt(now, null, null, false, false)).contains("Your outfits:").doesNotContain("Expressions", "stance", "play_animation");
+        assertThat(bodyService.state(now, null, null, false, false)).contains("[Your body now:").doesNotContain("stance");
+    }
+
     private String result() {
         return llm.getCompletionRequests().getLast().getRawBody();
     }

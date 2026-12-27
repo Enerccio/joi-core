@@ -645,7 +645,13 @@ public class BodyServiceImpl extends ExtendableServiceImpl<Body, BodyRepository>
     @Override
     @CommonTxReadOnly
     public String prompt(Joi joi, String profile, String from, boolean secret) throws Exception {
-        BodyTemplateData data = data(joi, profile, from, secret);
+        return prompt(joi, profile, from, secret, true);
+    }
+
+    @Override
+    @CommonTxReadOnly
+    public String prompt(Joi joi, String profile, String from, boolean secret, boolean seen) throws Exception {
+        BodyTemplateData data = data(joi, profile, from, secret, seen);
         return data == null ? null : personaService.render(joiService.find(joi.getId()), JoiPromptField.BODY_PROMPT, data).strip();
     }
 
@@ -658,13 +664,19 @@ public class BodyServiceImpl extends ExtendableServiceImpl<Body, BodyRepository>
     @Override
     @CommonTxReadOnly
     public String state(Joi joi, String profile, String from, boolean secret) throws Exception {
-        BodyTemplateData data = data(joi, profile, from, secret);
+        return state(joi, profile, from, secret, true);
+    }
+
+    @Override
+    @CommonTxReadOnly
+    public String state(Joi joi, String profile, String from, boolean secret, boolean seen) throws Exception {
+        BodyTemplateData data = data(joi, profile, from, secret, seen);
         return data == null ? null : StringUtils.defaultIfBlank(
                 personaService.render(joiService.find(joi.getId()), JoiPromptField.BODY_STATE, data).strip(), null);
     }
 
     /** What both templates of her body read; null when she is in none. */
-    private BodyTemplateData data(Joi joi, String profile, String from, boolean secret) throws Exception {
+    private BodyTemplateData data(Joi joi, String profile, String from, boolean secret, boolean seen) throws Exception {
         List<Body> bodies = getRepository().findByJoi(joi);
         Body active = active(joi, profile);
         if (active == null) {
@@ -698,6 +710,7 @@ public class BodyServiceImpl extends ExtendableServiceImpl<Body, BodyRepository>
         Outfit wearing = model == null ? null : currentOutfit(active, model, profile);
         List<String> outfits = active.outfitList().stream().map(Outfit::name).toList();
         BodyTemplateData data = new BodyTemplateData();
+        data.setSeen(seen);
         data.setOutfit(wearing == null ? null : wearing.name());
         data.setOutfits(outfits.isEmpty() ? null : String.join(", ", outfits));
         Profiles set = profiles(joi);
@@ -707,10 +720,14 @@ public class BodyServiceImpl extends ExtendableServiceImpl<Body, BodyRepository>
         }
         data.setBodyName(name(active));
         data.setAppearance(StringUtils.defaultIfBlank(StringUtils.strip(appearance(active, profile, secret)), null));
-        data.setExpressions(expressions.isEmpty() ? null : String.join(", ", expressions));
+        data.setExpressions(!seen || expressions.isEmpty() ? null : String.join(", ", expressions));
         data.setParts(parts.isEmpty() ? null : String.join(", ", parts));
         data.setPartChoices(choices.isEmpty() ? null : String.join(", ", choices));
         data.setOtherBodies(others.isEmpty() ? null : String.join(", ", others));
+        if (!seen) {
+            // how she stands and moves is nothing anybody sees now
+            return data;
+        }
         Joi stored = joiService.find(joi.getId());
         // her stance, when this body plays it (a node shows another body's animation as no stance)
         String stance = stored.getStance();

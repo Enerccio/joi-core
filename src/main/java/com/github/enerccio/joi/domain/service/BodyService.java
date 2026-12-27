@@ -180,6 +180,9 @@ public interface BodyService extends ExtendableService<Body, BodyRepository> {
     /** As above for a turn, private or not (see {@link #appearance(Body, String, boolean)}). */
     String prompt(Joi joi, String profile, String from, boolean secret) throws Exception;
 
+    /** @param seen whether the user can see her move in the turn; when not, her expressions and stances are not told */
+    String prompt(Joi joi, String profile, String from, boolean secret, boolean seen) throws Exception;
+
     /**
      * The state of her body now ({@code BODY_STATE}, a template), for the newest message only: the outfit she wears, the state of her
      * parts, how she looks in it, her stance and her recent ones; that she moved from another profile. Null when she is in no body.
@@ -188,6 +191,9 @@ public interface BodyService extends ExtendableService<Body, BodyRepository> {
 
     /** As above for a turn in the profile, private or not, as {@link #prompt(Joi, String, String, boolean)}. */
     String state(Joi joi, String profile, String from, boolean secret) throws Exception;
+
+    /** @param seen whether the user can see her move in the turn; when not, her stance is not told */
+    String state(Joi joi, String profile, String from, boolean secret, boolean seen) throws Exception;
 
     /**
      * The animations the body plays, by name: all of the user's when none were chosen ({@code BodyAnimations}), else

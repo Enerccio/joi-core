@@ -37,6 +37,8 @@ public final class TurnProperties {
      * stored, so a part, an outfit or a stance changed does not change her system prompt or her history.
      */
     public static final String BODY_STATE = "joi.bodyState";
+    /** Whether the user can see her body move in the turn ({@code Boolean}, {@code ConversationContext.seen}), set by the prepare step. */
+    public static final String SEEN = "joi.seen";
     /** The memories she wrote down in the turn ({@code List<Long>}, their ids): its message becomes their source. */
     public static final String MEMORIES_MADE = "joi.memories-made";
     /** What was put after the words of the newest message ({@code String}: the state of her body, the memories that fit), set by the payload. */

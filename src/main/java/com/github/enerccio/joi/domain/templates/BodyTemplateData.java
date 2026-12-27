@@ -42,6 +42,10 @@ public class BodyTemplateData extends JoiTemplateData {
     @JoiTemplateDescription(loc = J_L.DESC_TEMPLATE_OTHER_BODIES)
     private String otherBodies;
 
+    /** Whether the user can see her move in the turn; when not, the expressions and the stances are empty. */
+    @JoiTemplateDescription(loc = J_L.DESC_TEMPLATE_BODY_SEEN)
+    private boolean seen = true;
+
     /** The animation she holds now, her stance; empty when none (or her body does not play it). */
     @JoiTemplateDescription(loc = J_L.DESC_TEMPLATE_STANCE)
     private String stance;
@@ -76,6 +80,14 @@ public class BodyTemplateData extends JoiTemplateData {
 
     public void setAnimated(boolean animated) {
         this.animated = animated;
+    }
+
+    public boolean isSeen() {
+        return seen;
+    }
+
+    public void setSeen(boolean seen) {
+        this.seen = seen;
     }
 
     public String getStanceReason() {

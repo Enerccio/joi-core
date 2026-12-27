@@ -64,6 +64,11 @@ public class Conversations {
         return context().body(joi, conversation);
     }
 
+    /** See {@link ConversationContext#seen}. */
+    public boolean seen(Joi joi, Conversation conversation) throws Exception {
+        return context().seen(joi, conversation);
+    }
+
     /** See {@link ConversationContext#chatModel}. */
     public AI chatModel(Joi joi, Conversation conversation) throws Exception {
         return context().chatModel(joi, conversation);

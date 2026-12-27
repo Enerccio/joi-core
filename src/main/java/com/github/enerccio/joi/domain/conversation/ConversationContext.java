@@ -35,6 +35,15 @@ public interface ConversationContext {
         return true;
     }
 
+    /**
+     * Whether the user can see her body move in the conversation now, asked at the start of each turn. When not, the functions that only move her
+     * ({@code TurnToolProvider.needsSight}) are not offered, and her prompt names no expressions and no stance. A change makes the model read
+     * the whole prompt again: it should follow something that changes seldom, such as a video chat that is opened.
+     */
+    default boolean seen(Joi joi, Conversation conversation) throws Exception {
+        return true;
+    }
+
     /** The model she talks with in the conversation, one of the user's; null for her own, as everywhere else ({@code ChatService.chatModel}). */
     default AI chatModel(Joi joi, Conversation conversation) throws Exception {
         return null;
