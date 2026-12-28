@@ -640,7 +640,8 @@
     vaadin-grid::part(row) {
         flex-wrap: wrap;
         align-items: center;
-        padding: var(--lumo-space-xs) 0;
+        /* never the bottom: the grid makes the room for the details of an opened row with it, and a part's style goes before its own */
+        padding-top: var(--lumo-space-xs);
         border-top: 1px solid var(--lumo-contrast-10pct);
     }
 
@@ -655,7 +656,7 @@
     }
 
     vaadin-grid::part(header-row) {
-        padding: 0;
+        padding-top: 0;
         border: none;
     }
 
