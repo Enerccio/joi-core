@@ -44,6 +44,9 @@ public final class ModelFiles {
     /** A Unity package. */
     public static final String UNITY_PACKAGE_CONTENT_TYPE = "application/gzip";
 
+    /** How much of the file with the path of an asset is read: a package can claim anything. */
+    static final int MAX_PATH_BYTES = 4 * 1024;
+
     /** Unity's required humanoid bones: fewer is no avatar. */
     private static final int MIN_HUMAN_BONES = 15;
 
@@ -113,8 +116,8 @@ public final class ModelFiles {
         return format != null && format != ModelFormat.JOIM;
     }
 
-    /** A file of a zip or a package: its path, size, and the text of its {@code .meta} when it is an FBX. */
-    private record Candidate(String path, long size, String meta) {
+    /** A file of a zip or a package: its path, size, and how many humanoid bones its {@code .meta} maps. */
+    private record Candidate(String path, long size, int bones) {
     }
 
     private static Inspection inspectZip(File file) throws IOException {
@@ -133,14 +136,14 @@ public final class ModelFiles {
                 if (!isModelFile(entry.getName())) {
                     continue;
                 }
-                String meta = null;
+                int bones = 0;
                 ZipEntry metaEntry = byName.get(entry.getName() + ".meta");
                 if (metaEntry != null && metaEntry.getSize() < 8 * 1024 * 1024) {
                     try (InputStream in = zip.getInputStream(metaEntry)) {
-                        meta = new String(in.readAllBytes(), StandardCharsets.UTF_8);
+                        bones = humanBones(new String(in.readAllBytes(), StandardCharsets.UTF_8));
                     }
                 }
-                models.add(new Candidate(entry.getName(), entry.getSize(), meta));
+                models.add(new Candidate(entry.getName(), entry.getSize(), bones));
             }
         }
         return choose(models, files, ZIP_CONTENT_TYPE);
@@ -149,14 +152,18 @@ public final class ModelFiles {
     private static Inspection inspectUnityPackage(File file) throws IOException {
         Map<String, String> paths = new HashMap<>();
         Map<String, Long> sizes = new HashMap<>();
-        Map<String, String> metas = new HashMap<>();
+        // not the texts: a package has thousands of assets
+        Map<String, Integer> bones = new HashMap<>();
         forEachPackageEntry(file, (guid, part, entry, in) -> {
             switch (part) {
                 case "pathname" -> paths.put(guid, firstLine(in));
                 case "asset" -> sizes.put(guid, entry.getSize());
                 case "asset.meta" -> {
                     if (entry.getSize() < 8 * 1024 * 1024) {
-                        metas.put(guid, new String(in.readAllBytes(), StandardCharsets.UTF_8));
+                        int mapped = humanBones(new String(in.readAllBytes(), StandardCharsets.UTF_8));
+                        if (mapped > 0) {
+                            bones.put(guid, mapped);
+                        }
                     }
                 }
                 default -> {
@@ -166,7 +173,7 @@ public final class ModelFiles {
         List<Candidate> models = new ArrayList<>();
         for (Map.Entry<String, String> path : paths.entrySet()) {
             if (sizes.containsKey(path.getKey()) && isModelFile(path.getValue())) {
-                models.add(new Candidate(path.getValue(), sizes.get(path.getKey()), metas.get(path.getKey())));
+                models.add(new Candidate(path.getValue(), sizes.get(path.getKey()), bones.getOrDefault(path.getKey(), 0)));
             }
         }
         return choose(models, sizes.size(), UNITY_PACKAGE_CONTENT_TYPE);
@@ -177,7 +184,7 @@ public final class ModelFiles {
                 .comparingInt((Candidate c) -> ModelFormat.ofFileName(c.path()).ordinal())
                 // a humanoid rig first (props and particles have none); the bone counts of humanoids are close, so the
                 // avatar is the largest of them (helpers like GoGo Loco's bones are small)
-                .thenComparing((Candidate c) -> humanBones(c.meta()) < MIN_HUMAN_BONES)
+                .thenComparing((Candidate c) -> c.bones() < MIN_HUMAN_BONES)
                 .thenComparing(Comparator.comparingLong(Candidate::size).reversed())
                 .thenComparingInt(c -> c.path().split("/").length)
                 .thenComparing(Candidate::path);
@@ -239,7 +246,7 @@ public final class ModelFiles {
     }
 
     private static String firstLine(InputStream in) throws IOException {
-        String text = new String(in.readAllBytes(), StandardCharsets.UTF_8);
+        String text = new String(in.readNBytes(MAX_PATH_BYTES), StandardCharsets.UTF_8);
         int end = text.indexOf('\n');
         return (end < 0 ? text : text.substring(0, end)).strip();
     }

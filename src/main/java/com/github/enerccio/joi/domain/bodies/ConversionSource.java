@@ -3,6 +3,7 @@ package com.github.enerccio.joi.domain.bodies;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -61,13 +62,24 @@ public final class ConversionSource {
      * @param fileName its name (tells a zip, a package or a single file)
      */
     public static ConversionSource unpack(File upload, String fileName, Path root) throws IOException {
+        return unpack(upload, fileName, root, Long.MAX_VALUE);
+    }
+
+    /**
+     * Unpacks the upload into the folder, as {@link #unpack(File, String, Path)}.
+     *
+     * @param maxBytes how large the files may be together
+     * @throws IOException also when they are larger
+     */
+    public static ConversionSource unpack(File upload, String fileName, Path root, long maxBytes) throws IOException {
+        long[] left = {maxBytes};
         Files.createDirectories(root);
         Map<String, String> paths = new HashMap<>();
         if (ModelFiles.isUnityPackage(fileName)) {
             // a package stores the asset before its pathname: the paths are read first, then what is needed is unpacked
             ModelFiles.forEachPackageEntry(upload, (guid, part, entry, in) -> {
                 if (part.equals("pathname")) {
-                    String path = safe(new String(in.readAllBytes(), StandardCharsets.UTF_8).lines().findFirst().orElse(""));
+                    String path = safe(new String(in.readNBytes(ModelFiles.MAX_PATH_BYTES), StandardCharsets.UTF_8).lines().findFirst().orElse(""));
                     if (path != null) {
                         paths.put(guid, path);
                     }
@@ -79,9 +91,9 @@ public final class ConversionSource {
                     return;
                 }
                 if (part.equals("asset")) {
-                    copy(root, path, in);
+                    copy(root, path, in, left);
                 } else if (part.equals("asset.meta")) {
-                    copy(root, path + ".meta", in);
+                    copy(root, path + ".meta", in, left);
                 }
             });
         } else if (ModelFiles.isZip(fileName)) {
@@ -93,7 +105,7 @@ public final class ConversionSource {
                         continue;
                     }
                     try (InputStream in = zip.getInputStream(entry)) {
-                        copy(root, path, in);
+                        copy(root, path, in, left);
                     }
                 }
             }
@@ -262,12 +274,22 @@ public final class ConversionSource {
         return dot >= 0 && NEEDED.contains(lower.substring(dot + 1));
     }
 
-    private static void copy(Path root, String path, InputStream in) throws IOException {
+    private static void copy(Path root, String path, InputStream in, long[] left) throws IOException {
         Path target = root.resolve(path).normalize();
         if (!target.startsWith(root.normalize())) {
             return;
         }
         Files.createDirectories(target.getParent());
-        Files.copy(in, target, StandardCopyOption.REPLACE_EXISTING);
+        try (OutputStream out = Files.newOutputStream(target)) {
+            byte[] buffer = new byte[1 << 16];
+            int read;
+            while ((read = in.read(buffer)) > 0) {
+                left[0] -= read;
+                if (left[0] < 0) {
+                    throw new IOException("the upload is too large unpacked");
+                }
+                out.write(buffer, 0, read);
+            }
+        }
     }
 }

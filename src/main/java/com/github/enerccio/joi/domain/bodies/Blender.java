@@ -11,12 +11,14 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Consumer;
 
 /**
  * Runs a Python script in headless Blender: the converters of models ({@code convert_avatar.py}) and of animation
- * clips ({@code convert_animation.py}). One Blender runs at a time on the server, whatever it converts: it is heavy.
+ * clips ({@code convert_animation.py}). One Blender runs at a time on the server, whatever it converts: it is heavy. One that yields starts
+ * only when no other waits.
  * <p>
  * Blender is {@code joi.blender} ({@code JOI_BLENDER}), else Blender.app on macOS, else {@code blender} on the PATH.
  */
@@ -26,6 +28,10 @@ public final class Blender {
 
     /** Held while a Blender runs. */
     private static final ReentrantLock RUNNING = new ReentrantLock(true);
+    /** How many of those that do not yield wait for it or run. */
+    private static final AtomicInteger FIRST = new AtomicInteger();
+    /** How long one that yields waits before it looks again. */
+    private static final long YIELD_MILLIS = 250;
 
     private Blender() {
     }
@@ -60,53 +66,91 @@ public final class Blender {
      */
     public static int run(String executable, Path script, Path config, Path work, Consumer<String> lines, long timeoutMinutes)
             throws IOException, InterruptedException {
-        RUNNING.lockInterruptibly();
+        return run(executable, script, config, work, lines, timeoutMinutes, false);
+    }
+
+    /**
+     * Runs the script, as {@link #run(String, Path, Path, Path, Consumer, long)}.
+     *
+     * @param yielding whether it starts only when no Blender that does not yield waits
+     */
+    public static int run(String executable, Path script, Path config, Path work, Consumer<String> lines, long timeoutMinutes, boolean yielding)
+            throws IOException, InterruptedException {
+        if (!yielding) {
+            FIRST.incrementAndGet();
+        }
         try {
-            Process process;
+            acquire(yielding);
             try {
-                process = new ProcessBuilder(executable, "-b", "--factory-startup", "--python-exit-code", "1",
-                        "--python", script.toString(), "--", config.toString())
-                        .redirectErrorStream(true).directory(work.toFile()).start();
-            } catch (IOException e) {
-                throw new IllegalStateException("Blender was not found (" + executable + "): install it with the VRM add-on, "
-                        + "or set JOI_BLENDER to its executable", e);
-            }
-            // Blender is a call of the job of the conversion (outside a job it is not recorded); ending a call twice counts the first
-            Jobs.Call call = Jobs.beginCall(JobCallType.OTHER, "blender", null);
-            int exit = -1;
-            // the output is read in a thread of its own: a Blender that hangs keeps it open, and the timeout must still end it
-            Thread reader = Thread.ofVirtual().name("blender-output").start(() -> {
-                try (BufferedReader out = new BufferedReader(new InputStreamReader(process.getInputStream(), StandardCharsets.UTF_8))) {
-                    String line;
-                    while ((line = out.readLine()) != null) {
-                        lines.accept(line);
-                    }
-                } catch (IOException e) {
-                    // the process was ended
-                }
-            });
-            try {
-                if (!process.waitFor(timeoutMinutes, TimeUnit.MINUTES)) {
-                    process.destroyForcibly();
-                    reader.join(TimeUnit.SECONDS.toMillis(10));
-                    throw new IllegalStateException("Blender did not finish in " + timeoutMinutes + " minutes");
-                }
-                reader.join(TimeUnit.SECONDS.toMillis(30));
-                exit = process.exitValue();
-                return exit;
-            } catch (InterruptedException | RuntimeException e) {
-                process.destroyForcibly();
-                if (call != null) {
-                    call.finish(JobStatus.FAILED, e.getClass().getSimpleName());
-                }
-                throw e;
+                return start(executable, script, config, work, lines, timeoutMinutes);
             } finally {
-                if (call != null) {
-                    call.finish(exit == 0 ? JobStatus.COMPLETED : JobStatus.FAILED, exit == 0 ? null : "exit code " + exit);
-                }
+                RUNNING.unlock();
             }
         } finally {
-            RUNNING.unlock();
+            if (!yielding) {
+                FIRST.decrementAndGet();
+            }
+        }
+    }
+
+    private static void acquire(boolean yielding) throws InterruptedException {
+        if (!yielding) {
+            RUNNING.lockInterruptibly();
+            return;
+        }
+        while (true) {
+            if (FIRST.get() == 0 && RUNNING.tryLock()) {
+                return;
+            }
+            Thread.sleep(YIELD_MILLIS);
+        }
+    }
+
+    /** Runs Blender and waits for it, while the lock is held. */
+    private static int start(String executable, Path script, Path config, Path work, Consumer<String> lines, long timeoutMinutes)
+            throws IOException, InterruptedException {
+        Process process;
+        try {
+            process = new ProcessBuilder(executable, "-b", "--factory-startup", "--python-exit-code", "1",
+                    "--python", script.toString(), "--", config.toString())
+                    .redirectErrorStream(true).directory(work.toFile()).start();
+        } catch (IOException e) {
+            throw new IllegalStateException("Blender was not found (" + executable + "): install it with the VRM add-on, "
+                    + "or set JOI_BLENDER to its executable", e);
+        }
+        // Blender is a call of the job of the conversion (outside a job it is not recorded); ending a call twice counts the first
+        Jobs.Call call = Jobs.beginCall(JobCallType.OTHER, "blender", null);
+        int exit = -1;
+        // the output is read in a thread of its own: a Blender that hangs keeps it open, and the timeout must still end it
+        Thread reader = Thread.ofVirtual().name("blender-output").start(() -> {
+            try (BufferedReader out = new BufferedReader(new InputStreamReader(process.getInputStream(), StandardCharsets.UTF_8))) {
+                String line;
+                while ((line = out.readLine()) != null) {
+                    lines.accept(line);
+                }
+            } catch (IOException e) {
+                // the process was ended
+            }
+        });
+        try {
+            if (!process.waitFor(timeoutMinutes, TimeUnit.MINUTES)) {
+                process.destroyForcibly();
+                reader.join(TimeUnit.SECONDS.toMillis(10));
+                throw new IllegalStateException("Blender did not finish in " + timeoutMinutes + " minutes");
+            }
+            reader.join(TimeUnit.SECONDS.toMillis(30));
+            exit = process.exitValue();
+            return exit;
+        } catch (InterruptedException | RuntimeException e) {
+            process.destroyForcibly();
+            if (call != null) {
+                call.finish(JobStatus.FAILED, e.getClass().getSimpleName());
+            }
+            throw e;
+        } finally {
+            if (call != null) {
+                call.finish(exit == 0 ? JobStatus.COMPLETED : JobStatus.FAILED, exit == 0 ? null : "exit code " + exit);
+            }
         }
     }
 }
