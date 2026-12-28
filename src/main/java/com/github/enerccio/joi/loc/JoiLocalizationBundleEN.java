@@ -487,6 +487,8 @@ public class JoiLocalizationBundleEN extends TextBundleBase<J_L> {
         setValue(J_L.LABEL_ANIMATION_SOURCE, "Converted from");
         setValue(J_L.LABEL_ATTACH_IMAGE, "Attach an image (or paste one)");
         setValue(J_L.LABEL_SEND_MESSAGE, "Send");
+        setValue(J_L.LABEL_STOP_REPLY, "Stop");
+        setValue(J_L.HELP_STOP_REPLY, "Stops her. What she wrote so far is kept.");
         setValue(J_L.LABEL_CHAT_IMAGE, "An image the user sent");
         setValue(J_L.LABEL_CHAT_TOOL_IMAGE, "A picture her tool brought");
         setValue(J_L.LABEL_CHAT_SUMMARIZED, "Summarized: a summary stands in its place, and it is no longer given to her as a message");

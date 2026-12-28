@@ -207,6 +207,9 @@ public interface ChatService {
      */
     int stop(Joi joi, Conversation conversation);
 
+    /** Stops one turn that runs or waits (its id, see {@link Feed}), as {@link #stop(Joi, Conversation)} does; false when it ended already. */
+    boolean stop(Joi joi, String turn);
+
     /**
      * Takes back the turns that run or wait in the conversation (null for the only one) and whose reply is not stored yet, to ask anew: nothing of them is
      * stored, what she had shown is gone, and so are the memories and files she had made. Each ends as one that was cancelled.

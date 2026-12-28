@@ -335,6 +335,17 @@ public class ChatServiceImpl implements ChatService, InitializingBean, Disposabl
     }
 
     @Override
+    public boolean stop(Joi joi, String turn) {
+        for (TurnEngine engine : running) {
+            if (engine.runId.equals(turn) && engine.joi.getId().equals(joi.getId())) {
+                engine.stopKeeping();
+                return true;
+            }
+        }
+        return false;
+    }
+
+    @Override
     public List<String> withdraw(Joi joi, Conversation conversation) {
         Place place = Place.of(joi, conversation);
         List<String> withdrawn = new ArrayList<>();

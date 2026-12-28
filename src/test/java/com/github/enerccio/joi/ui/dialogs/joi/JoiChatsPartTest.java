@@ -375,6 +375,36 @@ class JoiChatsPartTest extends PlatformTestBase {
     }
 
     @Test
+    void theUserStopsHerAndTheWordsSheDidNotAnswerComeBack() throws Exception {
+        AtOnce on = new AtOnce();
+        UI.setCurrent(on);
+        Joi joi = joiService.create("Vox");
+        joi.setChatModel(createAI().getId());
+        joi = joiService.save(joi);
+        java.util.concurrent.CountDownLatch gate = new java.util.concurrent.CountDownLatch(1);
+        llm.enqueue(com.github.enerccio.llm.commons.test.llm.MockLLMResponse.text("Never said.").waitFor(gate));
+        JoiChatsPart part = chats(joi);
+        part.sendForTest("Say hello", java.util.List.of());
+        long end = System.currentTimeMillis() + 20_000;
+        while (System.currentTimeMillis() < end && llm.getCompletionRequests().isEmpty()) {
+            Thread.sleep(20);
+        }
+        while (System.currentTimeMillis() < end && live(on, part) == null) {
+            Thread.sleep(20);
+        }
+
+        java.util.concurrent.atomic.AtomicReference<String> words = new java.util.concurrent.atomic.AtomicReference<>();
+        on.access(() -> words.set(part.stopForTest()));
+        assertThat(words.get()).isEqualTo("Say hello");
+        while (System.currentTimeMillis() < end && live(on, part) != null) {
+            Thread.sleep(20);
+        }
+        gate.countDown();
+        assertThat(live(on, part)).isNull();
+        assertThat(chatMessageService.findLatest(joi, 1)).isEmpty();
+    }
+
+    @Test
     void aMessageListsEveryToolUsedInItsReply() throws Exception {
         Joi joi = joiService.create("Mira");
         ChatMessage message = new ChatMessage();

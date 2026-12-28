@@ -431,6 +431,12 @@ public class JoiChatsPart implements JoiDialogPart {
         return new Live(w.state.getText(), w.reasoning == null ? "" : w.reasoning.getContent(), w.text == null ? "" : w.text.getContent());
     }
 
+    /** For tests: Stop on the first waiting card; the words in the message field after it. */
+    String stopForTest() {
+        stop(waiting.values().iterator().next());
+        return messageField.getValue();
+    }
+
     /** For tests: writes and sends as the user does. */
     void sendForTest(String text, List<String> images) {
         messageField.setValue(text);
@@ -718,13 +724,41 @@ public class JoiChatsPart implements JoiDialogPart {
         Div reply = new Div();
         reply.addClassName(JoiCssStyles.CHAT_REPLY);
         reply.setVisible(false);
-        card.add(text, reply, new Div(info, new Text(" · "), state));
+        Button stop = new Button(loc.getValue(J_L.LABEL_STOP_REPLY), Solid.STOP.create(), e -> stop(w));
+        stop.setThemeName("tertiary small");
+        stop.setTooltipText(loc.getValue(J_L.HELP_STOP_REPLY));
+        stop.setDisableOnClick(true);
+        card.add(text, reply, new Div(info, new Text(" · "), state, stop));
         w.card = card;
         w.state = state;
         w.reply = reply;
         w.reasoning = null;
         w.text = null;
         showState(null, w);
+    }
+
+    /**
+     * The user stops her: what she wrote so far is kept. A message sent here that she wrote nothing on goes with the turn, so its words
+     * come back into the empty field.
+     */
+    private void stop(Waiting w) {
+        String turn = waiting.entrySet().stream().filter(entry -> entry.getValue() == w).map(Map.Entry::getKey).findFirst().orElse(null);
+        if (turn == null) {
+            return;
+        }
+        Pieces pieces = live.get(turn);
+        boolean wrote;
+        if (pieces == null) {
+            wrote = false;
+        } else {
+            synchronized (pieces) {
+                wrote = !pieces.text.isEmpty();
+            }
+        }
+        chatService.stop(joi, turn);
+        if (!wrote && !w.input.isEvent() && w.input.node() == null && StringUtils.isBlank(messageField.getValue())) {
+            messageField.setValue(StringUtils.defaultString(w.input.text()));
+        }
     }
 
     /** What the card says she does: waits for the turn before it, thinks, calls a function or writes. */

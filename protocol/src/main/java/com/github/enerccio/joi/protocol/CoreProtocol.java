@@ -14,7 +14,7 @@ package com.github.enerccio.joi.protocol;
 public final class CoreProtocol {
 
     /** The version of the API. */
-    public static final String VERSION = "1.22";
+    public static final String VERSION = "1.23";
 
     /** The calls of the API; {@code GET} of it is the {@link com.github.enerccio.joi.protocol.http.ServerInfo} and needs no auth. */
     public static final String API = "/api/v1";
