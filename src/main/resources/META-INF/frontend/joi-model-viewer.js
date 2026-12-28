@@ -9,6 +9,9 @@
 // takeSnapshots(request) renders the snapshots of a model (a close-up of each part described apart in each of its
 // states from the default state, then the whole model bare: the layers of her look off) for the "snapshot-target" URL.
 // takePhoto(request) takes one picture of her as she is posed, for a photo she sends (renderer/photo.html): see there.
+// setCutout(ratio) makes it a camera: the background of a photo, a frame of that shape (width / height; 0 takes it away) over the view, and
+// arms that hang down while no animation plays. setDragMoves(on) has a drag move the view instead of turning it. shoot(height) takes what the
+// frame shows, as it is now, and sends it to the "snapshot-target" URL; "snapshots-taken" or "snapshots-error" follows.
 // playSequence(json) plays an animation, steps of VRMA clips at the "animation-src-N" URLs, on the model (now, or once it
 // is shown: a new model plays it again): each step loops or plays once, at its speed, in place or not (the hips keep
 // their spot on the floor, they only go up and down), forwards or backwards, turned by a quaternion around the hips
@@ -76,6 +79,10 @@ function gradient([top, bottom]) {
   return texture;
 }
 
+const KEY_LIGHT = 2.2;
+// a photo: its background, above and below, and how much brighter its light is
+const PHOTO_BACKGROUND = ['#e9e4df', '#b9aea6'];
+const PHOTO_LIGHT = 1.25;
 const EMOTIONS = ['happy', 'angry', 'sad', 'relaxed', 'surprised'];
 // how closed the lids are for each state of the eyes
 const LIDS = {closed: 1, half: 0.55};
@@ -101,8 +108,14 @@ class JoiModelViewer extends HTMLElement {
                   padding: 1em; text-align: center; color: var(--lumo-secondary-text-color);
                   font: var(--lumo-font-size-m) var(--lumo-font-family); pointer-events: none; }
         .status.error { color: var(--lumo-error-text-color); }
+        :host(.camera) { overflow: hidden; }
+        .cutout { position: absolute; inset: 0; margin: auto; box-sizing: border-box; pointer-events: none; display: none;
+                  outline: 2px solid rgba(255, 255, 255, 0.9); box-shadow: 0 0 0 100vmax rgba(0, 0, 0, 0.55); }
+        :host(.camera) .cutout { display: block; }
       </style>
+      <div class="cutout"></div>
       <div class="status"></div>`;
+    this._cutoutFrame = root.querySelector('.cutout');
     this._status = root.querySelector('.status');
     this._loadId = 0;
   }
@@ -133,7 +146,7 @@ class JoiModelViewer extends HTMLElement {
     const renderer = new THREE.WebGLRenderer({antialias: true, alpha: true});
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
-    this.shadowRoot.insertBefore(renderer.domElement, this._status);
+    this.shadowRoot.insertBefore(renderer.domElement, this._cutoutFrame);
     this._renderer = renderer;
 
     this._scene = new THREE.Scene();
@@ -142,7 +155,7 @@ class JoiModelViewer extends HTMLElement {
     this._scene.add(new THREE.HemisphereLight(0xffffff, 0x555555, 1.6));
     // the key light follows the camera (see _aimLight), so every side is lit as the front is: an orbit to the back or
     // the back snapshot is not left in the dark
-    this._light = new THREE.DirectionalLight(0xffffff, 2.2);
+    this._light = new THREE.DirectionalLight(0xffffff, KEY_LIGHT);
     this._scene.add(this._light);
     this._scene.add(this._light.target);
 
@@ -153,6 +166,8 @@ class JoiModelViewer extends HTMLElement {
     this._resize = new ResizeObserver(() => this._fit());
     this._resize.observe(this);
     this._fit();
+    this._dressCutout();
+    this.setDragMoves(this._dragMoves);
     renderer.setAnimationLoop(() => this._frame());
   }
 
@@ -162,6 +177,7 @@ class JoiModelViewer extends HTMLElement {
     this._renderer.setSize(width, height, false);
     this._camera.aspect = width / height;
     this._camera.updateProjectionMatrix();
+    this._fitCutout();
   }
 
   _frame() {
@@ -183,6 +199,9 @@ class JoiModelViewer extends HTMLElement {
   _advance(delta) {
     if (this._mixer && !this._animationPaused) {
       this._mixer.update(delta);
+    }
+    if (this._cutout && !this._mixer) {
+      this._lowerArms();
     }
     if (this._vrm) {
       this._updateFace(delta);
@@ -1123,20 +1142,109 @@ class JoiModelViewer extends HTMLElement {
       } finally {
         this._restoreToggles(saved);
       }
-      // one request per shot, as Vaadin's own uploads do (the raw file, its name in X-Filename)
+      // one request per shot
       for (const image of images) {
         const blob = await (await fetch(image.url)).blob();
-        const response = await fetch(this.getAttribute('snapshot-target'), {
-          method: 'POST', body: blob,
-          headers: {'Content-Type': 'image/jpeg', 'X-Filename': encodeURIComponent(image.name + '.jpg')}
-        });
-        if (!response.ok) {
-          throw new Error('The server refused the snapshots (' + response.status + ')');
-        }
+        await this._sendSnapshot(blob, image.name + '.jpg');
       }
       this.dispatchEvent(new CustomEvent('snapshots-taken', {detail: {count: images.length}}));
     } catch (e) {
       this.dispatchEvent(new CustomEvent('snapshots-error', {detail: {message: String(e && e.message || e)}}));
+    }
+  }
+
+  /** A frame of the shape (width / height) over the view, for {@link shoot}; 0 takes it away. */
+  setCutout(ratio) {
+    this._cutout = ratio > 0 ? ratio : 0;
+    this.classList.toggle('camera', !!this._cutout);
+    this._fitCutout();
+    this._dressCutout();
+    if (!this._cutout && !this._mixer && this._vrm && this._vrm.humanoid) {
+      this._vrm.humanoid.resetNormalizedPose();
+    }
+  }
+
+  /** The largest frame with some room around it. */
+  _fitCutout() {
+    if (!this._cutout) {
+      return;
+    }
+    const height = Math.max(1, Math.min(this.clientHeight * 0.92, this.clientWidth * 0.92 / this._cutout));
+    this._cutoutFrame.style.height = height + 'px';
+    this._cutoutFrame.style.width = height * this._cutout + 'px';
+  }
+
+  /** The view looks as the photo will: its light and background, without the grid. */
+  _dressCutout() {
+    if (!this._scene) {
+      return;
+    }
+    if (this._cutout && !this._cutoutBackground) {
+      this._cutoutBackground = gradient(PHOTO_BACKGROUND);
+    }
+    this._scene.background = this._cutout ? this._cutoutBackground : null;
+    this._light.intensity = KEY_LIGHT * (this._cutout ? PHOTO_LIGHT : 1);
+    if (this._grid) {
+      this._grid.visible = !this._cutout;
+    }
+  }
+
+  /** Whether a drag (or one finger) moves the view instead of turning it. */
+  setDragMoves(on) {
+    this._dragMoves = !!on;
+    if (this._controls) {
+      this._controls.mouseButtons.LEFT = on ? THREE.MOUSE.PAN : THREE.MOUSE.ROTATE;
+      this._controls.mouseButtons.RIGHT = on ? THREE.MOUSE.ROTATE : THREE.MOUSE.PAN;
+      this._controls.touches.ONE = on ? THREE.TOUCH.PAN : THREE.TOUCH.ROTATE;
+    }
+  }
+
+  /** Takes what the frame shows as a JPEG of the height and sends it; see the top of the file. */
+  async shoot(height) {
+    try {
+      if (!this._model || !this._renderer || !this._cutout) {
+        throw new Error('No model is shown');
+      }
+      const url = this._cutoutPicture(height);
+      const blob = await (await fetch(url)).blob();
+      await this._sendSnapshot(blob, 'photo.jpg');
+      this.dispatchEvent(new CustomEvent('snapshots-taken', {detail: {count: 1}}));
+    } catch (e) {
+      this.dispatchEvent(new CustomEvent('snapshots-error', {detail: {message: String(e && e.message || e)}}));
+    }
+  }
+
+  /** Draws the part of the view inside the frame, at once, and puts the view back. */
+  _cutoutPicture(height) {
+    const renderer = this._renderer;
+    const width = Math.round(height * this._cutout);
+    const all = {width: Math.max(1, this.clientWidth), height: Math.max(1, this.clientHeight)};
+    const frame = {width: this._cutoutFrame.offsetWidth, height: this._cutoutFrame.offsetHeight};
+    const scale = height / frame.height;
+    const before = {size: renderer.getSize(new THREE.Vector2()), ratio: renderer.getPixelRatio()};
+    renderer.setPixelRatio(1);
+    renderer.setSize(width, height, false);
+    this._camera.setViewOffset(all.width * scale, all.height * scale, (all.width - frame.width) / 2 * scale, (all.height - frame.height) / 2 * scale, width, height);
+    try {
+      this._aimLight(this._camera, this._controls.target);
+      renderer.render(this._scene, this._camera);
+      return renderer.domElement.toDataURL('image/jpeg', 0.92);
+    } finally {
+      this._camera.clearViewOffset();
+      renderer.setPixelRatio(before.ratio);
+      renderer.setSize(before.size.x, before.size.y, false);
+      renderer.render(this._scene, this._camera);
+    }
+  }
+
+  /** As Vaadin's own uploads do: the raw file, its name in X-Filename. */
+  async _sendSnapshot(blob, name) {
+    const response = await fetch(this.getAttribute('snapshot-target'), {
+      method: 'POST', body: blob,
+      headers: {'Content-Type': 'image/jpeg', 'X-Filename': encodeURIComponent(name)}
+    });
+    if (!response.ok) {
+      throw new Error('The server refused the snapshots (' + response.status + ')');
     }
   }
 
@@ -1208,8 +1316,8 @@ class JoiModelViewer extends HTMLElement {
     this._renderer.setPixelRatio(1);
     this._renderer.setSize(width, height, false);
     // a photo is brighter than the preview, whose background is dark
-    this._light.intensity *= 1.25;
-    this._scene.background = gradient(request.background || ['#e9e4df', '#b9aea6']);
+    this._light.intensity *= PHOTO_LIGHT;
+    this._scene.background = gradient(request.background || PHOTO_BACKGROUND);
     this._aimLight(camera, target);
     this._renderer.render(this._scene, camera);
     return this._renderer.domElement.toDataURL('image/jpeg', 0.9);
@@ -1563,6 +1671,7 @@ class JoiModelViewer extends HTMLElement {
     this._grid.material.transparent = true;
     this._grid.material.opacity = 0.35;
     this._scene.add(this._grid);
+    this._dressCutout();
 
     let triangles = 0;
     let meshes = 0;
@@ -1623,6 +1732,10 @@ class JoiModelViewer extends HTMLElement {
     this._clearModel();
     this._resize.disconnect();
     this._controls.dispose();
+    if (this._cutoutBackground) {
+      this._cutoutBackground.dispose();
+      this._cutoutBackground = null;
+    }
     this._renderer.setAnimationLoop(null);
     this._renderer.dispose();
     this._renderer.domElement.remove();

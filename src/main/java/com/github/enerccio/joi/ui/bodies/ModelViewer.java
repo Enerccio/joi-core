@@ -112,6 +112,28 @@ public class ModelViewer extends Component implements HasSize, HasStyle {
     }
 
     /**
+     * Makes the preview a camera: a frame over it of the shape (width / height), with the background and the light of a photo; 0 takes it away.
+     * The user puts the model in the frame, {@link #shoot} takes the picture.
+     */
+    public void setCutout(double ratio) {
+        getElement().callJsFunction("setCutout", ratio);
+    }
+
+    /** Whether dragging moves the model on the view instead of turning it. */
+    public void setDragMoves(boolean moves) {
+        getElement().callJsFunction("setDragMoves", moves);
+    }
+
+    /**
+     * Sends what the frame of {@link #setCutout} shows now to the handler, a JPEG of the height in pixels. A {@link SnapshotsEvent} follows once
+     * the server has it, a {@link SnapshotsErrorEvent} when not.
+     */
+    public void shoot(UploadHandler handler, int height) {
+        getElement().setAttribute("snapshot-target", handler);
+        getElement().callJsFunction("shoot", height);
+    }
+
+    /**
      * A step of an animation to play.
      *
      * @param vrma    the clip's file
