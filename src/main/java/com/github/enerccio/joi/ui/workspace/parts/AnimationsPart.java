@@ -1,6 +1,7 @@
 package com.github.enerccio.joi.ui.workspace.parts;
 
 import com.flowingcode.vaadin.addons.fontawesome.FontAwesome.Solid;
+import com.github.enerccio.joi.ui.JoiCssStyles;
 import com.github.enerccio.joi.domain.animations.AnimationFolder.Kind;
 import com.github.enerccio.joi.domain.animations.VrmaFiles;
 import com.github.enerccio.joi.domain.bodies.ModelFiles;
@@ -109,6 +110,8 @@ public class AnimationsPart implements WorkspacePart {
         folders = new LibraryFolders(Kind.CLIPS, loc.getValue(J_L.LABEL_ANIMATIONS), this::refreshQuietly);
         moveSelectedButton = new Button(loc.getValue(J_L.LABEL_MOVE_TO_FOLDER), Solid.FOLDER_OPEN.create(), e -> moveSelected());
         moveSelectedButton.setEnabled(false);
+        moveSelectedButton.addClassName(JoiCssStyles.SELECTION_BUTTON);
+        deleteSelectedButton.addClassName(JoiCssStyles.SELECTION_BUTTON);
         HorizontalLayout buttons = new HorizontalLayout(deleteSelectedButton, moveSelectedButton, folders.newFolderButton(), upload);
         buttons.setAlignItems(FlexComponent.Alignment.CENTER);
         // the buttons wrap under each other rather than run off a narrow window

@@ -98,6 +98,8 @@ public class AnimationPacksPart implements WorkspacePart {
         deleteSelectedButton.setEnabled(false);
         moveSelectedButton = new Button(loc.getValue(J_L.LABEL_MOVE_TO_FOLDER), Solid.FOLDER_OPEN.create(), e -> moveSelected());
         moveSelectedButton.setEnabled(false);
+        moveSelectedButton.addClassName(JoiCssStyles.SELECTION_BUTTON);
+        deleteSelectedButton.addClassName(JoiCssStyles.SELECTION_BUTTON);
         exportButton = new Button(loc.getValue(J_L.LABEL_EXPORT_JOIA), Solid.FILE_EXPORT.create());
         exportAnchor = new Anchor(exportHandler(), "");
         exportAnchor.getElement().setAttribute("download", true);
@@ -105,6 +107,8 @@ public class AnimationPacksPart implements WorkspacePart {
         exportAnchor.add(exportButton);
         exportAnchor.setEnabled(false);
         exportButton.setEnabled(false);
+        exportButton.addClassName(JoiCssStyles.SELECTION_BUTTON);
+        exportAnchor.addClassName(JoiCssStyles.SELECTION_BUTTON);
         File folder = modelService.uploadFolder();
         importUpload = new Upload(UploadHandler.toFile((metadata, file) -> imported(file, metadata.fileName()),
                 metadata -> ModelFiles.uploadFile(folder, metadata.fileName())));

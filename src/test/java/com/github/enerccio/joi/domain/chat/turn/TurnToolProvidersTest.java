@@ -12,6 +12,7 @@ import org.springframework.beans.factory.support.RootBeanDefinition;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -66,6 +67,7 @@ class TurnToolProvidersTest {
         return (TurnControllerEvent) Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[] {TurnControllerEvent.class},
                 (_, method, _) -> switch (method.getName()) {
                     case "getCancellationToken" -> token;
+                    case "getProperties" -> Map.of();
                     case "getInput" -> new TurnInput("Hello", null, false, false);
                     default -> null;
                 });

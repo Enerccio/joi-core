@@ -140,4 +140,7 @@ public final class JoiCssStyles {
     public static final String TEMPLATE_OVERRIDDEN_NOTE = "template-overridden-note";
     /** The two texts of the compare dialog of a template, side by side. */
     public static final String TEMPLATE_COMPARE = "template-compare";
+
+    /** A button that acts on the rows chosen in a table: on a phone it is there only while it can be pressed. */
+    public static final String SELECTION_BUTTON = "selection-button";
 }

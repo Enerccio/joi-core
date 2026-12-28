@@ -103,6 +103,7 @@ public class JoiMemoriesPart implements JoiDialogPart {
         hint.addClassName(CssStyles.HINT_TEXT);
         deleteSelectedButton = new Button(loc.getValue(L.LABEL_DELETE_SELECTED), Solid.TRASH.create(), e -> deleteSelected());
         deleteSelectedButton.setThemeName("error");
+        deleteSelectedButton.addClassName(JoiCssStyles.SELECTION_BUTTON);
         deleteSelectedButton.setEnabled(false);
         Button addButton = new Button(loc.getValue(J_L.LABEL_ADD_MEMORY), Solid.PLUS.create(), e -> add());
         addButton.setThemeName("primary");

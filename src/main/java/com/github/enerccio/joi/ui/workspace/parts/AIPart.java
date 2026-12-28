@@ -1,6 +1,7 @@
 package com.github.enerccio.joi.ui.workspace.parts;
 
 import com.flowingcode.vaadin.addons.fontawesome.FontAwesome.Solid;
+import com.github.enerccio.joi.ui.JoiJavascriptLibrary;
 import com.github.enerccio.joi.domain.collections.TextLLMType;
 import com.github.enerccio.joi.domain.components.TextModelTypes;
 import com.github.enerccio.joi.domain.service.TtsService;
@@ -275,6 +276,7 @@ public class AIPart implements WorkspacePart {
 
         grid = new Grid<>(AI.class, false);
         grid.setSizeFull();
+        JoiJavascriptLibrary.phoneTitle(grid, loc.getValue(L.LABEL_NAME));
         grid.addColumn(ai -> AITypes.label(loc, inferenceServices, ai))
                 .setHeader(loc.getValue(L.LABEL_TYPE))
                 .setFlexGrow(1);

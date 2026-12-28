@@ -220,6 +220,8 @@ public class JoiChatsPart implements JoiDialogPart {
         summarizeButton = new Button(loc.getValue(J_L.LABEL_SUMMARIZE_CHECKED), Solid.COMPRESS.create(), e -> summarizeChecked());
         summarizeButton.setTooltipText(loc.getValue(J_L.MSG_CHATS_SUMMARIZE_HINT));
         summarizeButton.setEnabled(false);
+        deleteSelectedButton.addClassName(JoiCssStyles.SELECTION_BUTTON);
+        summarizeButton.addClassName(JoiCssStyles.SELECTION_BUTTON);
         Button historyButton = new Button(loc.getValue(J_L.LABEL_PROMPT_HISTORY), Solid.CLOCK_ROTATE_LEFT.create(),
                 e -> promptViewer.openHistory(joi));
         historyButton.setTooltipText(loc.getValue(J_L.HELP_PROMPT_HISTORY));

@@ -1,5 +1,6 @@
 package com.github.enerccio.joi.ui.dialogs;
 
+import com.github.enerccio.joi.ui.JoiJavascriptLibrary;
 import com.github.enerccio.joi.domain.animations.AnimationFolder.Kind;
 import com.github.enerccio.joi.domain.animations.AnimationFolders;
 import com.github.enerccio.joi.domain.service.AnimationFolderService;
@@ -194,6 +195,7 @@ public class AnimationPackDialog extends Dialog {
         steps.setWidthFull();
         steps.setAllRowsVisible(true);
         steps.addThemeVariants(GridVariant.LUMO_COMPACT);
+        JoiJavascriptLibrary.phoneTitle(steps, loc.getValue(J_L.LABEL_CLIP));
         steps.addColumn(step -> step.index() + 1).setHeader("#").setFlexGrow(0).setWidth("44px");
         steps.addColumn(step -> step.clip().getName()).setHeader(loc.getValue(J_L.LABEL_CLIP))
                 .setFlexGrow(1).setWidth("140px").setTooltipGenerator(step -> clipLabel(step.clip()));

@@ -45,11 +45,6 @@
         --vaadin-scroller-padding-inline: var(--lumo-space-xs);
     }
 
-    /* filters beside each other */
-    .side-menu-tabs > :last-child vaadin-horizontal-layout:has(> vaadin-select, > vaadin-combo-box) {
-        flex-wrap: wrap;
-    }
-
     .side-menu-tabs {
         position: relative;
         flex: 1 1 0;
@@ -633,4 +628,218 @@
 .template-compare > vaadin-text-area {
     flex: 1 1 24em;
     min-width: 0;
+}
+
+/* a table on a phone (joi-phone.js names the cells): each row a card of its title, "label: value" of the other columns, and its buttons */
+@media (max-width: 767px) {
+    /* under a long text the table keeps room for a card, and the page scrolls */
+    vaadin-grid:not([all-rows-visible]) {
+        min-height: 14rem;
+    }
+
+    vaadin-grid::part(row) {
+        flex-wrap: wrap;
+        align-items: center;
+        padding: var(--lumo-space-xs) 0;
+        border-top: 1px solid var(--lumo-contrast-10pct);
+    }
+
+    vaadin-grid::part(phone-sizer) {
+        width: 100%;
+        max-width: 100%;
+        overflow: hidden;
+    }
+
+    vaadin-grid::part(selected-row) {
+        background-image: linear-gradient(var(--lumo-primary-color-10pct), var(--lumo-primary-color-10pct));
+    }
+
+    vaadin-grid::part(header-row) {
+        padding: 0;
+        border: none;
+    }
+
+    vaadin-grid::part(header-cell),
+    vaadin-grid::part(footer-cell) {
+        display: none;
+    }
+
+    vaadin-grid::part(cell) {
+        min-height: 0;
+        max-width: 100%;
+        /* the row has the colour of a chosen one, also where no cell is */
+        background: transparent;
+        border: none;
+        white-space: normal;
+        /* a frozen column has nothing to stay in front of */
+        transform: none !important;
+    }
+
+    vaadin-grid::part(phone-title) {
+        flex: 1 1 60% !important;
+        width: auto !important;
+        font-weight: 600;
+    }
+
+    /* the box that selects the row (in the header, all of them) stands before the title */
+    vaadin-grid::part(phone-select) {
+        display: flex;
+        flex: 0 0 auto !important;
+        width: auto !important;
+        order: -1;
+    }
+
+    vaadin-grid::part(phone-value) {
+        flex: 0 1 auto !important;
+        width: auto !important;
+        max-width: 100%;
+    }
+
+    vaadin-grid::part(phone-tools) {
+        flex: 1 0 auto !important;
+        width: auto !important;
+        max-width: 100%;
+    }
+
+    /* the buttons end the last line that has room for them */
+    vaadin-grid > vaadin-grid-cell-content[data-label=""]:not(.phone-title) > vaadin-horizontal-layout {
+        justify-content: flex-end;
+    }
+
+    vaadin-grid > vaadin-grid-cell-content[data-label] {
+        padding: var(--lumo-space-xs) var(--lumo-space-s);
+        overflow-wrap: anywhere;
+    }
+
+    vaadin-grid > vaadin-grid-cell-content[data-label]:not([data-label=""])::before {
+        content: attr(data-label) ": ";
+        color: var(--lumo-secondary-text-color);
+        font-size: var(--lumo-font-size-s);
+    }
+
+    /* the title says itself what it is */
+    vaadin-grid > vaadin-grid-cell-content.phone-title::before {
+        content: none !important;
+    }
+
+    vaadin-grid > vaadin-grid-cell-content[data-label]:empty {
+        display: none;
+    }
+}
+
+/* the content on a phone: what stands in a row goes on the next line instead of out of the window */
+@media (max-width: 767px) {
+    .side-menu-tabs > :last-child vaadin-horizontal-layout,
+    vaadin-dialog vaadin-horizontal-layout:not(.side-menu-tabs, :has(.side-menu-tabs)) {
+        flex-wrap: wrap;
+        row-gap: var(--lumo-space-xs);
+        max-width: 100%;
+    }
+
+    /* a field over the whole width shares its line with a button, not with another field */
+    .side-menu-tabs > :last-child vaadin-horizontal-layout > [data-width-full],
+    vaadin-dialog vaadin-horizontal-layout:not(.side-menu-tabs, :has(.side-menu-tabs)) > [data-width-full] {
+        flex: 1 1 14rem;
+        min-width: 0;
+    }
+
+    /* a picture before a name stays on the line of the name */
+    vaadin-grid vaadin-horizontal-layout:has(> vaadin-icon, > .workspace-part-icon) {
+        flex-wrap: nowrap !important;
+    }
+
+    .side-menu-tabs vaadin-text-field,
+    .side-menu-tabs vaadin-select,
+    .side-menu-tabs vaadin-combo-box,
+    .side-menu-tabs vaadin-upload,
+    vaadin-dialog vaadin-text-field,
+    vaadin-dialog vaadin-select,
+    vaadin-dialog vaadin-combo-box,
+    vaadin-dialog vaadin-upload {
+        max-width: 100%;
+    }
+
+    /* a button for the checked rows is there once some are */
+    .selection-button[disabled] {
+        display: none;
+    }
+}
+
+@media (max-width: 767px) {
+    .button-row {
+        min-height: 0;
+    }
+}
+
+/* a dialog has the whole window of a phone */
+@media (max-width: 767px) {
+    vaadin-dialog {
+        --vaadin-overlay-viewport-inset: 0px;
+    }
+
+    vaadin-dialog::part(overlay) {
+        width: 100% !important;
+        max-width: 100%;
+        max-height: 100%;
+        border-radius: 0;
+    }
+
+    vaadin-dialog::part(header) {
+        padding: var(--lumo-space-s);
+    }
+
+    vaadin-dialog::part(content) {
+        padding: var(--lumo-space-s);
+        min-width: 0;
+    }
+
+    vaadin-dialog::part(footer) {
+        padding: var(--lumo-space-xs) var(--lumo-space-s);
+    }
+
+    .chat-toolbar {
+        flex-wrap: wrap;
+        justify-content: flex-start;
+        gap: var(--lumo-space-xs) var(--lumo-space-s);
+    }
+
+    .chat-message {
+        padding: var(--lumo-space-s) 0;
+    }
+
+    .chat-input {
+        max-width: 95%;
+        box-sizing: border-box;
+    }
+
+    .chat-reply {
+        max-width: 100%;
+    }
+
+    .chat-compose {
+        gap: var(--lumo-space-xs);
+        padding: var(--lumo-space-xs) 0;
+        box-sizing: border-box;
+    }
+}
+
+.chat-reasoning::part(content),
+.chat-tools vaadin-details-summary {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+@media (max-width: 767px) {
+    .chat-transcript,
+    .chat-transcript-content {
+        padding: 0;
+    }
+}
+
+/* the names of the tools break anywhere: a node's tool is one long word */
+.chat-tools vaadin-details-summary > *,
+.chat-tools span {
+    min-width: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
 }

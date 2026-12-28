@@ -1,6 +1,7 @@
 package com.github.enerccio.joi.ui;
 
 import com.vaadin.flow.component.Component;
+import com.vaadin.flow.component.grid.Grid;
 import com.vaadin.flow.component.splitlayout.SplitLayout;
 
 /**
@@ -10,6 +11,14 @@ import com.vaadin.flow.component.splitlayout.SplitLayout;
 public final class JoiJavascriptLibrary {
 
     private JoiJavascriptLibrary() {
+    }
+
+    /**
+     * Names the column that is the title of a row where the table is shown as cards, in a window as narrow as a phone ({@code joi-phone.js} reads the
+     * attribute). Without it the title is the first column that has a header.
+     */
+    public static void phoneTitle(Grid<?> grid, String header) {
+        grid.getElement().setAttribute("phone-title", header);
     }
 
     /**

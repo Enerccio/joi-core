@@ -2,9 +2,11 @@ package com.github.enerccio.joi.ui.widgets;
 
 import com.flowingcode.vaadin.addons.fontawesome.FontAwesome.Solid;
 import com.github.enerccio.joi.ui.JoiCssStyles;
+import com.github.enerccio.joi.ui.JoiJavascriptLibrary;
 import com.github.enerccio.llm.commons.ui.widgets.HTabSheet;
 import com.vaadin.flow.component.button.Button;
 import com.vaadin.flow.component.button.ButtonVariant;
+import com.vaadin.flow.component.dependency.JsModule;
 import com.vaadin.flow.component.tabs.Tab;
 import com.vaadin.flow.dom.DomListenerRegistration;
 
@@ -12,7 +14,10 @@ import com.vaadin.flow.dom.DomListenerRegistration;
  * The tabs at the side as a menu in a window as narrow as a phone, where they would leave no room for what they show: this button stands above, says which tab is
  * shown, and opens the tabs over the content; a choice closes them. In a wider window the button is not there and the tabs stand at the side (the stylesheet
  * decides, {@link JoiCssStyles#SIDE_MENU}).
+ * <p>
+ * It brings {@code joi-phone.js} with it, with which the tables under the tabs are cards in such a window ({@link JoiJavascriptLibrary#phoneTitle}).
  */
+@JsModule("./joi-phone.js")
 public class SideMenu extends Button {
 
     private final HTabSheet tabs;
