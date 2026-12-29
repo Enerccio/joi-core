@@ -5,6 +5,7 @@ import com.github.enerccio.joi.domain.bodies.AppearanceProposal;
 import com.github.enerccio.joi.domain.bodies.DescribedPart;
 import com.github.enerccio.joi.domain.bodies.ModelCapabilities;
 import com.github.enerccio.joi.domain.bodies.ModelFiles;
+import com.github.enerccio.joi.domain.bodies.ToggleCovers;
 import com.github.enerccio.joi.domain.bodies.ToggleTree;
 import com.github.enerccio.joi.domain.collections.ProposalStatus;
 import com.github.enerccio.joi.domain.model.impl.Model;
@@ -496,13 +497,15 @@ public class AppearancePanel {
         ModelCapabilities capabilities = ModelCapabilities.fromJson(model.getCapabilities());
         List<ModelViewer.Part> parts = new ArrayList<>();
         pendingParts.clear();
+        ToggleCovers covers = ToggleCovers.of(model, capabilities);
         for (DescribedPart part : DescribedPart.of(model, capabilities)) {
             List<ModelViewer.Toggle> toggles = part.toggles().stream()
                     .map(toggle -> new ModelViewer.Toggle(toggle.mesh(), toggle.key(), toggle.hides(), null)).toList();
             List<List<Boolean>> states = part.states().stream()
                     .map(state -> part.toggles().stream().map(toggle -> state.shown().getOrDefault(toggle.id(), true)).toList()).toList();
             pendingParts.put(parts.size(), part);
-            parts.add(new ModelViewer.Part(parts.size(), toggles, states));
+            // what is worn over the part would hide it: its close-ups are taken without
+            parts.add(new ModelViewer.Part(parts.size(), toggles, states, covers.above(part)));
         }
         return parts;
     }

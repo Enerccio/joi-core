@@ -27,18 +27,21 @@ import java.util.UUID;
  *                    not in it is as by default
  * @param privateDescription what she reads instead of {@code description} in a private turn (privacy mode); null for
  *                    none, then the public one is read there too
+ * @param colors      the colours of the model's materials it brings, over the body's ({@link ModelColors}); null for none
  */
-public record Outfit(String id, String name, String description, Map<String, Boolean> toggles, String privateDescription) {
+public record Outfit(String id, String name, String description, Map<String, Boolean> toggles, String privateDescription,
+                     Map<String, MaterialColor> colors) {
 
     private static final Gson GSON = new Gson();
 
     public Outfit {
         toggles = toggles == null ? Map.of() : Map.copyOf(toggles);
         privateDescription = StringUtils.defaultIfBlank(StringUtils.strip(privateDescription), null);
+        colors = colors == null || colors.isEmpty() ? null : java.util.Collections.unmodifiableMap(new LinkedHashMap<>(colors));
     }
 
     public Outfit(String id, String name, String description, Map<String, Boolean> toggles) {
-        this(id, name, description, toggles, null);
+        this(id, name, description, toggles, null, null);
     }
 
     /**
@@ -56,20 +59,30 @@ public record Outfit(String id, String name, String description, Map<String, Boo
     }
 
     public Outfit named(String name) {
-        return new Outfit(id, name, description, toggles, privateDescription);
+        return new Outfit(id, name, description, toggles, privateDescription, colors);
     }
 
     public Outfit described(String description) {
-        return new Outfit(id, name, StringUtils.defaultIfBlank(StringUtils.strip(description), null), toggles, privateDescription);
+        return new Outfit(id, name, StringUtils.defaultIfBlank(StringUtils.strip(description), null), toggles, privateDescription, colors);
     }
 
     /** With this private description (blank for none). */
     public Outfit describedPrivately(String privateDescription) {
-        return new Outfit(id, name, description, toggles, privateDescription);
+        return new Outfit(id, name, description, toggles, privateDescription, colors);
     }
 
     public Outfit with(Map<String, Boolean> toggles) {
-        return new Outfit(id, name, description, toggles, privateDescription);
+        return new Outfit(id, name, description, toggles, privateDescription, colors);
+    }
+
+    /** With these colours of the model's materials (empty or null for none of its own). */
+    public Outfit colored(Map<String, MaterialColor> colors) {
+        return new Outfit(id, name, description, toggles, privateDescription, colors);
+    }
+
+    /** The colours it brings, by the material's name; empty for none. */
+    public Map<String, MaterialColor> colorMap() {
+        return colors == null ? Map.of() : colors;
     }
 
     /** Whether the toggles of the model are in this outfit's state ({@code state}: the toggle's id → shown). */
@@ -98,7 +111,7 @@ public record Outfit(String id, String name, String description, Map<String, Boo
             for (Outfit outfit : read == null ? List.<Outfit>of() : read) {
                 if (outfit != null && outfit.id() != null) {
                     outfits.add(new Outfit(outfit.id(), outfit.name(), outfit.description(),
-                            outfit.toggles() == null ? new LinkedHashMap<>() : outfit.toggles(), outfit.privateDescription()));
+                            outfit.toggles() == null ? new LinkedHashMap<>() : outfit.toggles(), outfit.privateDescription(), outfit.colors()));
                 }
             }
             return outfits;

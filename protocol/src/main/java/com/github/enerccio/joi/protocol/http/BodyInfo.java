@@ -14,12 +14,20 @@ import java.util.List;
  * @param appearance        how she looks in it now, null when the model is not described
  * @param animations        the animations it plays
  * @param outfits           its outfits, the one she wears marked (since 1.12), null from a server before
+ * @param colors            the materials of the full model that are coloured, as the body and what she wears have them now
+ *                          (since 1.24); a material not in it is as it comes, null from a server before
  */
 public record BodyInfo(String id, String name, BodyModel model, BodyModel lookingGlassModel, List<BodyPart> parts,
-                       List<BodyToggle> toggles, String appearance, BodyAnimations animations, List<BodyOutfit> outfits) {
+                       List<BodyToggle> toggles, String appearance, BodyAnimations animations, List<BodyOutfit> outfits,
+                       List<BodyColor> colors) {
+
+    public BodyInfo(String id, String name, BodyModel model, BodyModel lookingGlassModel, List<BodyPart> parts,
+                    List<BodyToggle> toggles, String appearance, BodyAnimations animations, List<BodyOutfit> outfits) {
+        this(id, name, model, lookingGlassModel, parts, toggles, appearance, animations, outfits, null);
+    }
 
     public BodyInfo(String id, String name, BodyModel model, BodyModel lookingGlassModel, List<BodyPart> parts,
                     List<BodyToggle> toggles, String appearance, BodyAnimations animations) {
-        this(id, name, model, lookingGlassModel, parts, toggles, appearance, animations, null);
+        this(id, name, model, lookingGlassModel, parts, toggles, appearance, animations, null, null);
     }
 }

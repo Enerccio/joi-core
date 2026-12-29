@@ -87,6 +87,11 @@ public class Body extends ExtendableEntity {
     @Transient
     private String announced;
 
+    /** The colours of its model's materials that differ from the model's own (JSON, {@code ModelColors}); null for none. */
+    @ExtendedAttribute
+    @Transient
+    private String colors;
+
     /** The uuids of the animations it plays, JSON ({@code BodyAnimations}); null for all of the user's. */
     @ExtendedAttribute
     @Transient
@@ -178,6 +183,23 @@ public class Body extends ExtendableEntity {
 
     public void setPrivateDescription(String privateDescription) {
         this.privateDescription = privateDescription;
+    }
+
+    public String getColors() {
+        return colors;
+    }
+
+    public void setColors(String colors) {
+        this.colors = colors;
+    }
+
+    /** The material's name → its colour on this body, over the model's. */
+    public java.util.Map<String, com.github.enerccio.joi.domain.bodies.MaterialColor> colorMap() {
+        return com.github.enerccio.joi.domain.bodies.ModelColors.fromJson(colors);
+    }
+
+    public void setColorMap(java.util.Map<String, com.github.enerccio.joi.domain.bodies.MaterialColor> colors) {
+        this.colors = com.github.enerccio.joi.domain.bodies.ModelColors.toJson(colors);
     }
 
     public String getOutfits() {

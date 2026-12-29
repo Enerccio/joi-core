@@ -20,8 +20,13 @@ public record ConversionReport(List<Mesh> meshes, List<Material> materials, List
                        boolean removed) {
     }
 
-    /** A material of the FBX and the Unity material it got ({@code by} meta or name), null when none. */
-    public record Material(String name, String unity, String by, boolean textured, String alpha) {
+    /**
+     * A material of the FBX and the Unity material it got ({@code by} meta or name), null when none.
+     *
+     * @param color      how the avatar's author coloured it (the shader's hue shift and the like), null for not at all
+     * @param adjustable whether the author made its colour adjustable
+     */
+    public record Material(String name, String unity, String by, boolean textured, String alpha, MaterialColor color, boolean adjustable) {
     }
 
     public record Expression(String name, List<String> keys) {

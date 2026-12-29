@@ -6,6 +6,7 @@
 // does not loop is over, {type: "error", id, message} when it could not play, {type: "log", message}.
 // {type: "offline", offline: true|false}: the server is gone (or back): she is frozen and shown in gray (body.offline).
 // {type: "toggles", toggles: [{mesh, key, hides, shown}]} shows and hides the parts of her model (set again once it loads).
+// {type: "colors", colors: [{material, hue, saturation, brightness, tint, glow}]} colours the materials of her model (the viewer keeps them).
 // {type: "speech", index, data} (a piece of her voice, a wav or mp3 file in Base64: read for her mouth), {type: "speech-start", index, at} (at: the wall-clock time in ms the sound begins at)
 // (that piece plays now, by the app's own player) and {type: "speech-stop"} (her speech ended or was stopped): her mouth follows her voice (joi-lipsync.js).
 // {type: "eyes", eyes: "auto"|"closed", ease} (her state's eyes, reached over `ease` seconds) and {type: "mood", mood, expression, weight, eyes}
@@ -107,6 +108,9 @@ function receive(message) {
     case 'toggles':
       toggles = message.toggles || [];
       viewer.setToggles(JSON.stringify(toggles));
+      break;
+    case 'colors':
+      viewer.setColors(JSON.stringify(message.colors || []));
       break;
     case 'offline':
       document.body.classList.toggle('offline', !!message.offline);

@@ -3,6 +3,7 @@ package com.github.enerccio.joi.ui.dialogs;
 import com.flowingcode.vaadin.addons.fontawesome.FontAwesome.Solid;
 import com.github.enerccio.joi.domain.bodies.BodyState;
 import com.github.enerccio.joi.domain.bodies.ModelCapabilities;
+import com.github.enerccio.joi.domain.bodies.ModelColors;
 import com.github.enerccio.joi.domain.bodies.Outfit;
 import com.github.enerccio.joi.domain.model.impl.Body;
 import com.github.enerccio.joi.domain.model.impl.Model;
@@ -85,6 +86,7 @@ public class OutfitDialog extends Dialog {
     // filled by the upload requests of the snapshots
     private final Map<String, byte[]> pendingShots = new java.util.concurrent.ConcurrentHashMap<>();
     private boolean previewShown;
+    private com.github.enerccio.joi.ui.bodies.ColorsPanel colorsPanel;
 
     /**
      * @param outfit  the outfit to edit, null for a new one
@@ -162,8 +164,15 @@ public class OutfitDialog extends Dialog {
             }
         }
 
+        colorsPanel = new com.github.enerccio.joi.ui.bodies.ColorsPanel(J_L.MSG_OUTFIT_COLORS_HINT, shown -> showState(), own -> {
+        }, null);
+        com.vaadin.flow.component.Component colors = colorsPanel.create();
+        // what the body has without an outfit is what this one's colours are over
+        colorsPanel.show(ModelColors.materials(model, modelService.bodyFile(model)), model.colorGroups(),
+                ModelColors.over(ModelColors.of(model), body.colorMap()), outfit == null ? Map.of() : outfit.colorMap());
+
         VerticalLayout sidebar = new VerticalLayout(nameField, description, privateDescription, photoshootButton, photoshootStatus, togglesTitle, togglesHint,
-                fromBody, boxes);
+                fromBody, boxes, colors);
         sidebar.setPadding(false);
         sidebar.addClassName(JoiCssStyles.MODEL_SIDEBAR);
 
@@ -173,12 +182,18 @@ public class OutfitDialog extends Dialog {
             previewShown = true;
             showState();
         });
+        viewer.addPickedListener(e -> {
+            ModelViewer.mark(toggles, capabilities == null ? List.of() : e.toggles(model.kept(capabilities).toggles()));
+            colorsPanel.pick(e.getMaterial());
+        });
         viewer.addSnapshotsListener(e -> snapshotsTaken());
         viewer.addSnapshotsErrorListener(e -> {
             photoshootButton.setEnabled(hasAi());
             photoshootStatus.setText(String.format(loc.getValue(J_L.MSG_OUTFIT_PHOTOSHOOT_FAILED), e.getMessage()));
         });
-        VerticalLayout previewColumn = new VerticalLayout(viewer);
+        Span pickHint = new Span(loc.getValue(J_L.MSG_PICK_HINT));
+        pickHint.addClassName(CssStyles.HINT_TEXT);
+        VerticalLayout previewColumn = new VerticalLayout(viewer, pickHint);
         previewColumn.setPadding(false);
         previewColumn.setSpacing(false);
         previewColumn.addClassName(JoiCssStyles.MODEL_VIEWER);
@@ -232,6 +247,7 @@ public class OutfitDialog extends Dialog {
     private void showState() {
         if (previewShown) {
             viewer.setToggles(AppearancePanel.toggles(model, state()));
+            viewer.setColors(colorsPanel.shown());
         }
     }
 
@@ -282,12 +298,12 @@ public class OutfitDialog extends Dialog {
         try {
             if (outfit == null) {
                 Outfit added = bodyService.addOutfit(body, name, description.getValue(), state());
-                if (StringUtils.isNotBlank(privateDescription.getValue())) {
-                    bodyService.saveOutfit(body, added.describedPrivately(privateDescription.getValue()));
+                if (StringUtils.isNotBlank(privateDescription.getValue()) || !colorsPanel.own().isEmpty()) {
+                    bodyService.saveOutfit(body, added.describedPrivately(privateDescription.getValue()).colored(colorsPanel.own()));
                 }
             } else {
                 bodyService.saveOutfit(body, outfit.named(name).described(description.getValue())
-                        .describedPrivately(privateDescription.getValue()).with(state()));
+                        .describedPrivately(privateDescription.getValue()).with(state()).colored(colorsPanel.own()));
             }
             close();
             onSaved.run();
@@ -296,6 +312,11 @@ public class OutfitDialog extends Dialog {
         } catch (Exception e) {
             UIUtils.internalServerError(loc, e);
         }
+    }
+
+    /** The colours it brings, for tests. */
+    public com.github.enerccio.joi.ui.bodies.ColorsPanel getColorsPanel() {
+        return colorsPanel;
     }
 
     /** The name field, for tests. */

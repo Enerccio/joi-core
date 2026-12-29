@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Joi core API
-  version: "1.23"
+  version: "1.24"
   description: |
     The HTTP API every application on `joi-core` serves: the characters of the user, chat with one of them, answered in text
     and speech, and the body she is in with the files to show it (`.joim`, `.joia`). The message shapes are the JSON Schemas in

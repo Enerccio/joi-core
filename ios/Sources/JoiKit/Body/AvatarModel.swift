@@ -76,6 +76,7 @@ public final class AvatarModel {
             if status == .shown, files == shownFiles {
                 // the same files: what changed is her parts and her toggles
                 bridge.setToggles(info.toggles ?? [])
+                bridge.setColors(info.colors ?? [])
                 return
             }
             let cache = self.cache
@@ -98,6 +99,7 @@ public final class AvatarModel {
             BodyFiles.clean(cache, keeping: keep)
             bridge.show(unpacked)
             bridge.setToggles(info.toggles ?? [])
+            bridge.setColors(info.colors ?? [])
             shownFiles = files
             status = .shown
         } catch is CancellationError {

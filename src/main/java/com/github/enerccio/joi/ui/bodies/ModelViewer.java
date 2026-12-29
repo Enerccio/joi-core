@@ -78,8 +78,9 @@ public class ModelViewer extends Component implements HasSize, HasStyle {
      * A part to take close-ups of, one per state ({@code part-<index>-<state index>.jpg}).
      *
      * @param states for each state, whether each of the toggles is shown
+     * @param without the ids of the toggles that cover it, off in its close-ups
      */
-    public record Part(int index, List<Toggle> toggles, List<List<Boolean>> states) {
+    public record Part(int index, List<Toggle> toggles, List<List<Boolean>> states, List<String> without) {
     }
 
     /** What the snapshots are taken in: the default state of every toggle, the bare state, and the parts' states. */
@@ -94,6 +95,11 @@ public class ModelViewer extends Component implements HasSize, HasStyle {
     /** Shows or hides toggles on the preview. */
     public void setToggles(List<Toggle> toggles) {
         getElement().callJsFunction("setToggles", new Gson().toJson(toggles));
+    }
+
+    /** Colours the model's materials (by their names, {@code ModelColors}); the ones not in it are as they come. */
+    public void setColors(java.util.Map<String, com.github.enerccio.joi.domain.bodies.MaterialColor> colors) {
+        getElement().callJsFunction("setColors", new Gson().toJson(com.github.enerccio.joi.domain.bodies.ModelColors.wire(colors)));
     }
 
     /**
@@ -494,6 +500,61 @@ public class ModelViewer extends Component implements HasSize, HasStyle {
 
     public Registration addSnapshotsErrorListener(com.vaadin.flow.component.ComponentEventListener<SnapshotsErrorEvent> listener) {
         return addListener(SnapshotsErrorEvent.class, listener);
+    }
+
+    /**
+     * A part of the model was clicked with Ctrl or Command held.
+     */
+    @DomEvent("part-picked")
+    public static class PickedEvent extends ComponentEvent<ModelViewer> {
+
+        /** What is under the mouse: the names of the mesh and of what it is in, the nearest first; the shape keys that move that spot; the material. */
+        private record Picked(List<String> meshes, List<String> keys, String material) {
+        }
+
+        private final Picked picked;
+
+        public PickedEvent(ModelViewer source, boolean fromClient, @EventData("event.detail.json") String json) {
+            super(source, fromClient);
+            this.picked = new Gson().fromJson(json, Picked.class);
+        }
+
+        /** The name of the material there, null for none. */
+        public String getMaterial() {
+            return picked.material();
+        }
+
+        /**
+         * The toggles of the part: the ones whose shape key moves the spot (the scarf that is a part of the hoodie's mesh), else
+         * the mesh's own; the ids of {@code ModelCapabilities.Toggle}, empty when the spot is in no toggle.
+         */
+        public List<String> toggles(List<com.github.enerccio.joi.domain.bodies.ModelCapabilities.Toggle> toggles) {
+            for (String mesh : picked.meshes()) {
+                List<String> keys = toggles.stream().filter(toggle -> toggle.mesh().equals(mesh) && toggle.key() != null && picked.keys().contains(toggle.key()))
+                        .map(com.github.enerccio.joi.domain.bodies.ModelCapabilities.Toggle::id).toList();
+                List<String> found = !keys.isEmpty() ? keys : toggles.stream().filter(toggle -> toggle.mesh().equals(mesh) && toggle.key() == null)
+                        .map(com.github.enerccio.joi.domain.bodies.ModelCapabilities.Toggle::id).toList();
+                if (!found.isEmpty()) {
+                    return found;
+                }
+            }
+            return List.of();
+        }
+    }
+
+    public Registration addPickedListener(com.vaadin.flow.component.ComponentEventListener<PickedEvent> listener) {
+        return addListener(PickedEvent.class, listener);
+    }
+
+    /**
+     * Marks the rows of what was picked, takes the mark from the others and scrolls to the first.
+     *
+     * @param rows   the row of each toggle (or material), by its id
+     * @param picked the ids picked
+     */
+    public static void mark(java.util.Map<String, ? extends com.vaadin.flow.component.Component> rows, java.util.Collection<String> picked) {
+        rows.forEach((id, row) -> row.getElement().getClassList().set(com.github.enerccio.joi.ui.JoiCssStyles.PICKED, picked.contains(id)));
+        picked.stream().filter(rows::containsKey).findFirst().ifPresent(id -> rows.get(id).scrollIntoView());
     }
 
     public Registration addInfoListener(com.vaadin.flow.component.ComponentEventListener<InfoEvent> listener) {

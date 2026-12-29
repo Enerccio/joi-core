@@ -51,8 +51,11 @@ from mathutils import Matrix
 ADDON = "bl_ext.blender_org.vrm"
 
 # shape keys that show or hide a part ("Hide Halo", "Side Bangs Off", "Nail Remove"): toggles the body can switch,
-# kept by the pruning
+# kept by the pruning; a key that shrinks its part to nothing is one too, whatever its name (find_hide_keys)
 TOGGLE_KEYS = re.compile(r"\b(hide|remove|off|toggle)\b", re.IGNORECASE)
+
+# what is left of a part (the length of its edges) when a shape key hides it by shrinking it
+SHRUNK = 0.1
 
 # the moods of VRM, found by the names of the face keys when the config gives none
 MOOD_KEYS = {
@@ -688,8 +691,10 @@ def setup_materials(cfg):
                 pass
             continue
         textured = setup_material(mat, unity[key], cfg.get("textureDir", "."))
+        # how the author coloured it: the viewer colours the material so, nothing is painted into the texture
         report["materials"].append({"name": mat.name, "unity": unity[key].get("name"), "by": how, "textured": textured,
-                                    "alpha": mat.vrm_addon_extension.mtoon1.alpha_mode})
+                                    "alpha": mat.vrm_addon_extension.mtoon1.alpha_mode, "color": unity[key].get("color"),
+                                    "adjustable": bool(unity[key].get("adjustable"))})
         log("material", mat.name, "<-", unity[key].get("name"), "(" + how + ")")
 
 
@@ -869,28 +874,118 @@ def setup_expressions(arm, cfg):
     log("expressions", list(filled))
 
 
+def expression_keys(arm):
+    """{mesh: the shape keys some expression moves}."""
+    used = {}
+    for expression in arm.data.vrm_addon_extension.vrm1.expressions.all_name_to_expression_dict().values():
+        for b in expression.morph_target_binds:
+            used.setdefault(b.node.mesh_object_name, set()).add(b.index)
+    return used
+
+
+def loose_pieces(count, edges):
+    """The number of the loose piece each vertex is in: the vertices joined by edges."""
+    piece = list(range(count))
+
+    def root(i):
+        while piece[i] != i:
+            piece[i] = piece[piece[i]]
+            i = piece[i]
+        return i
+
+    for a, b in edges.tolist():
+        piece[root(a)] = root(b)
+    return np.array([root(i) for i in range(count)], dtype=np.int64)
+
+
+def shrinks_away(obj):
+    """
+    The shape keys that shrink what they move to almost nothing, which is how an avatar hides a part of a mesh: {name: how much of the
+    mesh it is, 0 to 1}. Told by the edges between the moved vertices, so a part of several pieces (two ear rings), each shrunk to a point
+    of its own, counts as well. The part is whole loose pieces of the mesh: a key that pulls in a patch of a larger one (the skin under a
+    suit) fits the mesh to something.
+    """
+    mesh = obj.data
+    basis = np.empty(len(mesh.vertices) * 3, dtype=np.float32)
+    edges = np.empty(len(mesh.edges) * 2, dtype=np.int32)
+    mesh.shape_keys.key_blocks[0].data.foreach_get("co", basis)
+    mesh.edges.foreach_get("vertices", edges)
+    basis, edges = basis.reshape(-1, 3), edges.reshape(-1, 2)
+    lengths = np.linalg.norm(basis[edges[:, 0]] - basis[edges[:, 1]], axis=1)
+    whole = float(lengths.sum())
+    pieces = None
+    found = {}
+    for kb in mesh.shape_keys.key_blocks[1:]:
+        points = np.empty(basis.size, dtype=np.float32)
+        kb.data.foreach_get("co", points)
+        points = points.reshape(-1, 3)
+        moved = np.linalg.norm(points - basis, axis=1)
+        most = float(moved.max(initial=0))
+        # a key that moves nothing but by the rounding of the FBX
+        if whole == 0 or most < 1e-6 * whole:
+            continue
+        # keys often move the whole mesh a hair: only what moves by a twentieth of the most is the part
+        part = moved >= most * 0.05
+        inside = part[edges[:, 0]] & part[edges[:, 1]]
+        before = float(lengths[inside].sum())
+        ends = points[edges[inside]]
+        after = float(np.linalg.norm(ends[:, 0] - ends[:, 1], axis=1).sum())
+        if before == 0 or after >= before * SHRUNK:
+            continue
+        if pieces is None:
+            pieces = loose_pieces(len(basis), edges)
+        if part.sum() >= 0.9 * np.isin(pieces, pieces[part]).sum():
+            found[kb.name] = before / whole
+    return found
+
+
+def find_hide_keys(arm):
+    """
+    Marks, in what the glTF keeps of a mesh's node, the shape keys that hide a part without saying so in their names ("Horns", "Choker"):
+    ModelCapabilities sees only the names. A key of an expression is not one. A key that hides the whole mesh does what the mesh's own
+    toggle does: it is not kept, and one that is on is the mesh switched off.
+    """
+    used = expression_keys(arm)
+    for obj in bpy.data.objects:
+        if obj.type != "MESH" or obj.data.shape_keys is None:
+            continue
+        hide = []
+        for name, share in shrinks_away(obj).items():
+            if TOGGLE_KEYS.search(name) or name in used.get(obj.name, ()):
+                continue
+            if share < 0.95:
+                hide.append(name)
+                continue
+            kb = obj.data.shape_keys.key_blocks[name]
+            if kb.value >= 0.5:
+                obj["joi_hidden"] = True
+                log("switched off by its shape key:", obj.name, name)
+            kb.value = 0
+        if hide:
+            obj["joi_hide_keys"] = json.dumps(hide)
+            log("shape keys that hide a part of", obj.name + ":", ", ".join(hide))
+
+
 def prune_shape_keys(arm, cfg):
     """
-    Keeps only the shape keys some expression uses, the toggles (TOGGLE_KEYS), and cfg["keepShapeKeys"] ({mesh: [names]}).
+    Keeps only the shape keys some expression uses, the toggles (TOGGLE_KEYS, find_hide_keys), and cfg["keepShapeKeys"] ({mesh: [names]}).
     three.js runs every
     morph target of a mesh in the vertex shader, and the Looking Glass draws each mesh once per view (66 times), so a
     face with 230 keys of which 40 are used costs most of the frame. What a removed key does at its weight stays (the author fits a body to
     its clothes so), and so does that of an expression's key, which the viewer sets to 0 between the expressions. A toggle keeps its weight.
     """
-    used = {}
-    for expression in arm.data.vrm_addon_extension.vrm1.expressions.all_name_to_expression_dict().values():
-        for b in expression.morph_target_binds:
-            used.setdefault(b.node.mesh_object_name, set()).add(b.index)
+    used = expression_keys(arm)
     for mesh_name, names in cfg.get("keepShapeKeys", {}).items():
         used.setdefault(mesh_name, set()).update(names)
     for obj in bpy.data.objects:
         if obj.type != "MESH" or obj.data.shape_keys is None:
             continue
         keep = used.get(obj.name, set())
+        hide = json.loads(obj.get("joi_hide_keys", "[]"))
         keys = list(obj.data.shape_keys.key_blocks)
         before = len(keys) - 1
         for kb in keys[1:]:
-            toggle = TOGGLE_KEYS.search(kb.name)
+            toggle = TOGGLE_KEYS.search(kb.name) or kb.name in hide
             if kb.name in keep or not toggle:
                 bake_weight(obj, kb)
             if kb.name not in keep and not toggle:
@@ -933,6 +1028,7 @@ def main():
         setup_humanoid(arm, cfg)
         log("step expressions")
         setup_expressions(arm, cfg)
+        find_hide_keys(arm)
         if cfg.get("pruneShapeKeys", True):
             prune_shape_keys(arm, cfg)
         setup_meta(arm, cfg)

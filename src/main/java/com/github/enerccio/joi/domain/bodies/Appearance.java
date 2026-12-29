@@ -42,11 +42,13 @@ public final class Appearance {
         Map<String, Boolean> full = model.defaultShown(capabilities);
         full.putAll(state);
         ToggleTree tree = ToggleTree.of(model, capabilities);
+        ToggleCovers covers = ToggleCovers.of(model, capabilities);
+        Map<String, Boolean> seen = tree.effective(full);
         for (DescribedPart part : DescribedPart.of(model, capabilities)) {
             DescribedPart.State in = part.stateIn(full);
-            // a part under a hidden one is not seen: what the hidden one says covers it
+            // a part under a hidden one is not seen: what the hidden one says covers it; nor is one something is worn over
             boolean covered = part.toggles().stream().allMatch(toggle -> tree.ancestors(toggle.id()).stream()
-                    .anyMatch(above -> !full.getOrDefault(above, true)));
+                    .anyMatch(above -> !full.getOrDefault(above, true))) || !covers.inTheWay(part, seen).isEmpty();
             DescribedPart.State base = part.stateIn(bare);
             String sentence = in == null || covered || base != null && base.id().equals(in.id()) ? null : part.sentence(model, in.id(), secret);
             if (sentence != null) {

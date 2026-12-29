@@ -61,6 +61,16 @@ public final class JoimMetadata {
         json(data, "defaultState", model.getDefaultState());
         json(data, "toggleGroups", model.getToggleGroups());
         json(data, "toggleParents", model.getToggleParents());
+        // only when the user set them: the metadata of a model without them stays as it was
+        if (model.getToggleCovers() != null) {
+            json(data, "toggleCovers", model.getToggleCovers());
+        }
+        if (model.getColors() != null) {
+            json(data, "colors", model.getColors());
+        }
+        if (model.getColorGroups() != null) {
+            json(data, "colorGroups", model.getColorGroups());
+        }
         data.add("groupSentences", map(model.getGroupSentences()));
         // the private versions only when the user wrote some: the metadata of a model without them stays as it was
         put(data, "privateAppearance", model.getPrivateAppearance());
@@ -121,6 +131,9 @@ public final class JoimMetadata {
         model.setDefaultState(json(data, "defaultState"));
         model.setToggleGroups(json(data, "toggleGroups"));
         model.setToggleParents(json(data, "toggleParents"));
+        model.setToggleCovers(json(data, "toggleCovers"));
+        model.setColors(json(data, "colors"));
+        model.setColorGroups(json(data, "colorGroups"));
         model.setGroupSentences(map(data, "groupSentences"));
         model.setPrivateAppearance(text(data, "privateAppearance"));
         model.setPrivatePartShown(map(data, "privatePartShown"));

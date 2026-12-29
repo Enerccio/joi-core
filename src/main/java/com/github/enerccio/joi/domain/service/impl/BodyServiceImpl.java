@@ -8,9 +8,12 @@ import com.github.enerccio.joi.domain.bodies.Appearance;
 import com.github.enerccio.joi.domain.bodies.BodyState;
 import com.github.enerccio.joi.domain.bodies.CharacterStages;
 import com.github.enerccio.joi.domain.bodies.DescribedPart;
+import com.github.enerccio.joi.domain.bodies.MaterialColor;
 import com.github.enerccio.joi.domain.bodies.ModelCapabilities;
+import com.github.enerccio.joi.domain.bodies.ModelColors;
 import com.github.enerccio.joi.domain.bodies.Outfit;
 import com.github.enerccio.joi.domain.bodies.Profiles;
+import com.github.enerccio.joi.domain.bodies.ToggleCovers;
 import com.github.enerccio.joi.domain.bodies.ToggleTree;
 import com.github.enerccio.joi.domain.events.CharacterEvent;
 import com.github.enerccio.joi.domain.events.EventSinks;
@@ -386,16 +389,26 @@ public class BodyServiceImpl extends ExtendableServiceImpl<Body, BodyRepository>
     @CommonTxReadOnly
     public void changed(Body body) throws Exception {
         Body stored = find(body.getId());
-        if (stored.isActive()) {
+        if (isActiveAnywhere(stored)) {
             bodyChanged(stored.getJoi());
         }
+    }
+
+    /** Whether she is in the body in one of her profiles. */
+    private boolean isActiveAnywhere(Body stored) throws Exception {
+        for (String profile : profiles(stored.getJoi()).ids()) {
+            if (isActive(stored, profile)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     @Override
     @CommonTxReadOnly
     public void modelChanged(Model model) throws Exception {
         for (Body body : findByModel(model)) {
-            if (body.isActive() && body.getModel() != null && body.getModel().getId().equals(model.getId())) {
+            if (isActiveAnywhere(body) && body.getModel() != null && body.getModel().getId().equals(model.getId())) {
                 bodyChanged(body.getJoi());
             }
         }
@@ -496,7 +509,9 @@ public class BodyServiceImpl extends ExtendableServiceImpl<Body, BodyRepository>
         }
         DescribedPart.State before = BodyState.stateOf(model, part, states(stored, profile));
         if (before != null && before.id().equals(state.id())) {
-            return part.name() + " is already " + stateName(part, state) + ".";
+            List<String> covering = ToggleCovers.of(model, capabilities).inTheWay(part, BodyState.effective(model, states(stored, profile)));
+            return part.name() + " is already " + stateName(part, state) + "." + (covering.isEmpty() ? ""
+                    : " " + personaService.defaults().partCovered(ToggleCovers.names(model, capabilities, parts, covering)));
         }
         // she did it herself: she is told what it looks like and what went with it, not again as an event
         return doSwitch(stored, profile, part.id(), state.id(), secret).text();
@@ -570,10 +585,14 @@ public class BodyServiceImpl extends ExtendableServiceImpl<Body, BodyRepository>
         Map<String, Boolean> seenAfter = tree.effective(BodyState.toggles(model, states));
         List<String> gone = new ArrayList<>();
         List<String> back = new ArrayList<>();
-        for (DescribedPart other : DescribedPart.of(model, capabilities)) {
+        ToggleCovers covers = ToggleCovers.of(model, capabilities);
+        List<DescribedPart> all = DescribedPart.of(model, capabilities);
+        for (DescribedPart other : all) {
             if (!other.id().equals(part.id())) {
-                boolean wasSeen = other.toggles().stream().anyMatch(toggle -> seenBefore.getOrDefault(toggle.id(), true));
-                boolean isSeen = other.toggles().stream().anyMatch(toggle -> seenAfter.getOrDefault(toggle.id(), true));
+                boolean wasSeen = other.toggles().stream().anyMatch(toggle -> seenBefore.getOrDefault(toggle.id(), true))
+                        && covers.inTheWay(other, seenBefore).isEmpty();
+                boolean isSeen = other.toggles().stream().anyMatch(toggle -> seenAfter.getOrDefault(toggle.id(), true))
+                        && covers.inTheWay(other, seenAfter).isEmpty();
                 if (wasSeen && !isSeen) {
                     gone.add(other.name());
                 } else if (!wasSeen && isSeen) {
@@ -598,6 +617,13 @@ public class BodyServiceImpl extends ExtendableServiceImpl<Body, BodyRepository>
         payload.add("back", names(back));
         String text = personaService.defaults().eventPartSwitched(part.name(), stateName, part.group(), part.sentence(model, state.id(), secret),
                 gone, back, hiddenBy);
+        List<String> covering = ToggleCovers.names(model, capabilities, all, covers.inTheWay(part, seenAfter));
+        if (hiddenBy == null && !covering.isEmpty()) {
+            text += " " + personaService.defaults().partCovered(covering);
+        }
+        if (!covering.isEmpty()) {
+            payload.add("coveredBy", names(covering));
+        }
         return new Switched(stored, before == null || !before.id().equals(state.id()), text, payload);
     }
 
@@ -705,14 +731,21 @@ public class BodyServiceImpl extends ExtendableServiceImpl<Body, BodyRepository>
             }
             // only the parts described apart can be switched; each in the state the body is in
             Map<String, String> states = states(active, profile);
-            for (DescribedPart part : DescribedPart.of(model, capabilities)) {
-                choices.add(part.name() + ": " + String.join(" or ", part.states().stream().map(DescribedPart.State::name).toList()));
+            List<DescribedPart> described = DescribedPart.of(model, capabilities);
+            ToggleCovers covers = ToggleCovers.of(model, capabilities);
+            Map<String, Boolean> shown = BodyState.effective(model, states);
+            for (DescribedPart part : described) {
+                List<String> over = ToggleCovers.names(model, capabilities, described, covers.above(part));
+                List<String> covering = ToggleCovers.names(model, capabilities, described, covers.inTheWay(part, shown));
+                String covered = covering.isEmpty() ? "" : ", under " + String.join(" and ", covering);
+                choices.add(part.name() + ": " + String.join(" or ", part.states().stream().map(DescribedPart.State::name).toList())
+                        + (over.isEmpty() ? "" : " (covered by " + String.join(" and ", over) + ")"));
                 DescribedPart.State in = BodyState.stateOf(model, part, states);
                 if (part.group()) {
                     List<String> others = part.states().stream().filter(s -> s != in).map(DescribedPart.State::name).toList();
-                    parts.add(part.name() + ": " + (in == null ? "?" : in.name()) + (others.isEmpty() ? "" : " (or " + String.join(", ", others) + ")"));
+                    parts.add(part.name() + ": " + (in == null ? "?" : in.name()) + covered + (others.isEmpty() ? "" : " (or " + String.join(", ", others) + ")"));
                 } else {
-                    parts.add(part.name() + " (" + (in == null ? "?" : in.name()) + ")");
+                    parts.add(part.name() + " (" + (in == null ? "?" : in.name()) + covered + ")");
                 }
             }
         }
@@ -794,6 +827,16 @@ public class BodyServiceImpl extends ExtendableServiceImpl<Body, BodyRepository>
     }
 
     @Override
+    @CommonTx
+    public Body setColors(Body body, Map<String, MaterialColor> colors) throws Exception {
+        Body stored = find(body.getId());
+        stored.setColorMap(colors);
+        stored = save(stored);
+        changed(stored);
+        return stored;
+    }
+
+    @Override
     @CommonTxReadOnly
     public Outfit currentOutfit(Body body, String profile) throws Exception {
         Body stored = find(body.getId());
@@ -805,7 +848,39 @@ public class BodyServiceImpl extends ExtendableServiceImpl<Body, BodyRepository>
     private Outfit currentOutfit(Body body, Model model, String profile) {
         ModelCapabilities capabilities = ModelCapabilities.fromJson(model.getCapabilities());
         Map<String, Boolean> state = BodyState.toggles(model, states(body, profile));
-        return body.outfitList().stream().filter(outfit -> outfit.matches(model, capabilities, state)).findFirst().orElse(null);
+        // outfits may be of the same toggles in other colours: the one put on last comes first
+        String worn = states(body, profile).get(BodyState.WORN);
+        List<Outfit> matching = body.outfitList().stream().filter(outfit -> outfit.matches(model, capabilities, state)).toList();
+        return matching.stream().filter(outfit -> outfit.id().equals(worn)).findFirst().orElse(matching.isEmpty() ? null : matching.getFirst());
+    }
+
+    @Override
+    @CommonTxReadOnly
+    public Map<String, MaterialColor> colors(Body body, String profile) throws Exception {
+        Body stored = find(body.getId());
+        Model model = model(stored);
+        if (model == null) {
+            return new LinkedHashMap<>();
+        }
+        return ModelColors.over(ModelColors.over(ModelColors.of(model), stored.colorMap()), outfitColors(stored, model, profile));
+    }
+
+    @Override
+    @CommonTxReadOnly
+    public Map<String, MaterialColor> outfitColors(Body body, String profile) throws Exception {
+        Body stored = find(body.getId());
+        Model model = model(stored);
+        return model == null ? Map.of() : outfitColors(stored, model, profile);
+    }
+
+    private Map<String, MaterialColor> outfitColors(Body stored, Model model, String profile) {
+        Outfit outfit = currentOutfit(stored, model, profile);
+        if (outfit == null) {
+            // a part was switched since: what is left of the outfit keeps its colours
+            String worn = states(stored, profile).get(BodyState.WORN);
+            outfit = stored.outfitList().stream().filter(candidate -> candidate.id().equals(worn)).findFirst().orElse(null);
+        }
+        return outfit == null ? Map.of() : outfit.colorMap();
     }
 
     private static Outfit outfitByName(List<Outfit> outfits, String name) {
@@ -854,9 +929,13 @@ public class BodyServiceImpl extends ExtendableServiceImpl<Body, BodyRepository>
                     : "The body has an outfit called " + named + " already");
         }
         Outfit saved = outfit.named(named).described(outfit.description());
-        outfits.set(at, saved);
+        boolean recolored = !saved.colorMap().equals(outfits.set(at, saved).colorMap());
         stored.setOutfitList(outfits);
         save(stored);
+        if (recolored) {
+            // she may wear it: its colours are read from it, not copied when it is put on
+            changed(stored);
+        }
         return saved;
     }
 
@@ -865,9 +944,13 @@ public class BodyServiceImpl extends ExtendableServiceImpl<Body, BodyRepository>
     public void deleteOutfit(Body body, String outfitId) throws Exception {
         Body stored = find(body.getId());
         List<Outfit> outfits = stored.outfitList();
+        boolean colored = outfits.stream().anyMatch(outfit -> outfit.id().equals(outfitId) && !outfit.colorMap().isEmpty());
         if (outfits.removeIf(outfit -> outfit.id().equals(outfitId))) {
             stored.setOutfitList(outfits);
             save(stored);
+            if (colored) {
+                changed(stored);
+            }
         }
     }
 

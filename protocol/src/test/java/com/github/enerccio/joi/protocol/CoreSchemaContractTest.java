@@ -41,7 +41,7 @@ class CoreSchemaContractTest {
     private static final String FOLDER = "/joi-protocol/";
 
     private static final List<Class<? extends Record>> RECORDS = List.of(ApiError.class, Audio.class, AudioChunk.class, BodyAnimation.class,
-            BodyAnimations.class, BodyInfo.class, BodyModel.class, BodyOutfit.class, BodyPart.class, BodyPartState.class, BodyToggle.class,
+            BodyAnimations.class, BodyColor.class, BodyInfo.class, BodyModel.class, BodyOutfit.class, BodyPart.class, BodyPartState.class, BodyToggle.class,
             ChatEntry.class, ChatHistory.class, ChatReply.class, ChatRequest.class, Done.class, Download.class, ExtensionInfo.class,
             ExtensionList.class, ImageUpload.class, JoiAnimations.class, JoiInfo.class, JoiList.class, JoiSummary.class, Me.class,
             Personality.class, ServerInfo.class, TextDelta.class, UpdateStatus.class, Usage.class, Voice.class);
@@ -73,6 +73,9 @@ class CoreSchemaContractTest {
         ExtensionInfo extension = new ExtensionInfo("old.jar", "old", null, null, "INSTALLED", true, false, null, null);
         return List.of(joim, band, bare, wave, animations, model, eyes, new BodyPart("t1", "halo", null, null, false, null), outfit,
                 new BodyInfo("b1", "Street", model, null, List.of(eyes), List.of(band), "Silver hair.", animations, List.of(outfit)),
+                new BodyInfo("b1", "Street", model, null, List.of(), List.of(), null, animations, List.of(),
+                        List.of(new BodyColor("Hair", 120, 0.5, 1, "#ff8800", 0), new BodyColor("Eyes", 0, 1, 1, null, -90))),
+                new BodyColor("Hair", 0, 1, 1.5, null, 0),
                 new BodyInfo("b1", null, null, null, List.of(), null, null, new BodyAnimations(true, List.of(), null)),
                 audio, usage, new ChatReply("m1", "Hello.", null, "cheerful", "Gemma", audio, null, usage),
                 new ChatReply("m1", "Hello.", "hm", null, null, null, "The speech server is down", usage),

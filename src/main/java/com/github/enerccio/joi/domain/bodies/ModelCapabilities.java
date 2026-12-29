@@ -16,6 +16,7 @@ import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -27,7 +28,7 @@ import java.util.regex.Pattern;
  * <ul>
  *     <li><b>expressions</b>: the VRM's presets that move something (moods, blink, visemes) and its custom ones;</li>
  *     <li><b>toggles</b>: each mesh (shown or hidden) and each shape key that shows or hides a part ("Hide Halo",
- *     "Side Bangs Off", "Nail Remove");</li>
+ *     "Side Bangs Off", "Nail Remove", or one the converter marked);</li>
  *     <li>the <b>humanoid bones</b> it maps, and the ones a body needs that it does not.</li>
  * </ul>
  * Each capability has an id that stays the same across conversions of the same avatar (by the names in the model), so
@@ -44,10 +45,15 @@ public record ModelCapabilities(String vrm, List<Expression> expressions, List<T
 
     private static final Gson GSON = new Gson();
 
-    /** A shape key that shows or hides a part. The same rule as the converter's, which keeps them. */
     /** In the extras of a mesh's node: the converter's word that the avatar's author has the mesh switched off. */
     static final String HIDDEN = "joi_hidden";
+    /**
+     * In the extras of a mesh's node: the shape keys that hide a part though their names do not say so (a JSON array of names, as a
+     * string); the converter sees that they shrink it to nothing.
+     */
+    static final String HIDE_KEYS = "joi_hide_keys";
 
+    /** A shape key whose name says that it hides a part. The same rule as the converter's, which keeps them. */
     public static final Pattern TOGGLE_KEY = Pattern.compile("\\b(hide|remove|off|toggle)\\b", Pattern.CASE_INSENSITIVE);
 
     /** The bones a body needs to be animated: VRM's required humanoid bones. */
@@ -223,16 +229,31 @@ public record ModelCapabilities(String vrm, List<Expression> expressions, List<T
             }
             JsonObject extras = object(node, "extras");
             toggles.add(new Toggle(name, null, false, extras == null || !extras.has(HIDDEN)));
+            Set<String> hideKeys = hideKeys(extras);
             List<String> keys = targetNames(mesh);
             JsonArray weights = array(mesh, "weights");
             for (int i = 0; i < keys.size(); i++) {
-                if (TOGGLE_KEY.matcher(keys.get(i)).find()) {
+                if (TOGGLE_KEY.matcher(keys.get(i)).find() || hideKeys.contains(keys.get(i))) {
                     double weight = i < weights.size() ? weights.get(i).getAsDouble() : 0;
                     toggles.add(new Toggle(name, keys.get(i), true, weight < 0.5));
                 }
             }
         }
         return toggles;
+    }
+
+    /** The shape keys the converter marked; none when the mark can't be read. */
+    private static Set<String> hideKeys(JsonObject extras) {
+        String marked = string(extras, HIDE_KEYS);
+        if (marked == null) {
+            return Set.of();
+        }
+        try {
+            String[] names = GSON.fromJson(marked, String[].class);
+            return names == null ? Set.of() : new LinkedHashSet<>(Arrays.asList(names));
+        } catch (JsonParseException e) {
+            return Set.of();
+        }
     }
 
     /** The names of a mesh's morph targets: the mesh's extras (or its first primitive's), as Blender writes them. */

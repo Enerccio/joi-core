@@ -7,6 +7,7 @@ import com.github.enerccio.joi.domain.bodies.Appearance;
 import com.github.enerccio.joi.domain.bodies.BodyState;
 import com.github.enerccio.joi.domain.bodies.DescribedPart;
 import com.github.enerccio.joi.domain.bodies.ModelCapabilities;
+import com.github.enerccio.joi.domain.bodies.ModelColors;
 import com.github.enerccio.joi.domain.bodies.Outfit;
 import com.github.enerccio.joi.domain.model.impl.AnimationPack;
 import com.github.enerccio.joi.domain.model.impl.Body;
@@ -124,6 +125,7 @@ public class BodyDialog extends Dialog {
     private Checkbox allAnimations;
     private MultiSelectComboBox<String> animationSelect;
     private Div joiaInfo;
+    private com.github.enerccio.joi.ui.bodies.ColorsPanel colorsPanel;
     /** The profile it shows the state of (null: the default one), see {@code ProfileService}. */
     private final String profile;
 
@@ -270,8 +272,9 @@ public class BodyDialog extends Dialog {
         joiaInfo = new Div();
         joiaInfo.addClassName(CssStyles.HINT_TEXT);
 
+        colorsPanel = new com.github.enerccio.joi.ui.bodies.ColorsPanel(J_L.MSG_BODY_COLORS_HINT, colors -> showColors(), this::storeColors, null);
         VerticalLayout sidebar = new VerticalLayout(nameField, modelSelect, lookingGlassSelect, modelHint, capabilitiesInfo, bodyDescription, privateDescription, description,
-                outfitsTitle, outfitsHint, outfitsBox, addOutfitButton, partsTitle, partsHint, parts, animationsTitle, animationsHint, allAnimations, animationSelect, joiaInfo);
+                outfitsTitle, outfitsHint, outfitsBox, addOutfitButton, partsTitle, partsHint, parts, colorsPanel.create(), animationsTitle, animationsHint, allAnimations, animationSelect, joiaInfo);
         sidebar.setPadding(false);
         sidebar.addClassName(JoiCssStyles.MODEL_SIDEBAR);
 
@@ -284,6 +287,7 @@ public class BodyDialog extends Dialog {
             showState();
         });
         viewer.addErrorListener(e -> previewInfo.setText(e.getMessage()));
+        viewer.addPickedListener(this::picked);
         previewChoice = new RadioButtonGroup<>();
         previewChoice.setItems(false, true);
         previewChoice.setItemLabelGenerator(lookingGlass -> loc.getValue(lookingGlass ? J_L.LABEL_PREVIEW_LOOKING_GLASS : J_L.LABEL_PREVIEW_FULL));
@@ -295,7 +299,9 @@ public class BodyDialog extends Dialog {
         });
         HorizontalLayout previewHeader = new HorizontalLayout(previewChoice, previewInfo);
         previewHeader.setAlignItems(com.vaadin.flow.component.orderedlayout.FlexComponent.Alignment.BASELINE);
-        VerticalLayout previewColumn = new VerticalLayout(previewHeader, viewer);
+        Span pickHint = new Span(loc.getValue(J_L.MSG_PICK_HINT));
+        pickHint.addClassName(CssStyles.HINT_TEXT);
+        VerticalLayout previewColumn = new VerticalLayout(previewHeader, viewer, pickHint);
         previewColumn.setPadding(false);
         previewColumn.setSpacing(false);
         previewColumn.addClassName(JoiCssStyles.MODEL_VIEWER);
@@ -431,6 +437,7 @@ public class BodyDialog extends Dialog {
             if (!java.util.Objects.equals(before, modelId)) {
                 // the parts are the model's: another model starts as it comes
                 body.setPartStateMap(Map.of());
+                body.setColorMap(Map.of());
             }
             body.setModel(modelId == null ? null : models.get(modelId));
             Long lookingGlassId = lookingGlassSelect.getValue();
@@ -456,12 +463,64 @@ public class BodyDialog extends Dialog {
         showParts(model, capabilities);
         showDescription(model);
         showOutfits();
+        showColorRows(model);
         boolean lookingGlass = lookingGlassSelect.getValue() != null;
         previewChoice.setVisible(lookingGlass);
         if (!lookingGlass) {
             previewChoice.setValue(false);
         }
         showPreview();
+    }
+
+    /** The colours of the body's own, over the model's. */
+    private void showColorRows(Model model) {
+        try {
+            colorsPanel.show(model == null ? List.of() : ModelColors.materials(model, modelService.bodyFile(model)),
+                    model == null ? List.of() : model.colorGroups(), model == null ? Map.of() : ModelColors.of(model), body == null ? Map.of() : body.colorMap());
+        } catch (Exception e) {
+            UIUtils.internalServerError(loc, e);
+        }
+    }
+
+    private void storeColors(Map<String, com.github.enerccio.joi.domain.bodies.MaterialColor> colors) {
+        try {
+            if (body == null) {
+                store();
+            }
+            if (body != null) {
+                body = bodyService.setColors(body, colors);
+            }
+        } catch (Exception e) {
+            UIUtils.internalServerError(loc, e);
+        }
+    }
+
+    /** The colours of the panel on the preview, those of the outfit worn over them (as {@code BodyService.colors}). */
+    private void showColors() {
+        try {
+            Map<String, com.github.enerccio.joi.domain.bodies.MaterialColor> colors = colorsPanel.shown();
+            viewer.setColors(body == null ? colors : ModelColors.over(colors, bodyService.outfitColors(body, profile)));
+        } catch (Exception e) {
+            UIUtils.internalServerError(loc, e);
+        }
+    }
+
+    /** The part clicked on the model: its choice marked and shown, or the row of its colour. */
+    private void picked(ModelViewer.PickedEvent event) {
+        Model model = modelSelect.getValue() == null ? null : models.get(modelSelect.getValue());
+        ModelCapabilities capabilities = model == null ? null : ModelCapabilities.fromJson(model.getCapabilities());
+        List<String> ids = capabilities == null ? List.of() : event.toggles(model.kept(capabilities).toggles());
+        ModelViewer.mark(partSelects, DescribedPart.of(model, capabilities).stream()
+                .filter(part -> part.toggles().stream().anyMatch(toggle -> ids.contains(toggle.id()))).map(DescribedPart::id).toList());
+        colorsPanel.pick(event.getMaterial());
+        previewInfo.setText(String.format(loc.getValue(J_L.MSG_PICKED), java.util.stream.Stream.concat(capabilities == null ? java.util.stream.Stream.empty()
+                : capabilities.toggles().stream().filter(toggle -> ids.contains(toggle.id())).map(model::toggleName),
+                java.util.stream.Stream.ofNullable(event.getMaterial())).distinct().collect(java.util.stream.Collectors.joining(" · "))));
+    }
+
+    /** The colours of the body, for tests. */
+    public com.github.enerccio.joi.ui.bodies.ColorsPanel getColorsPanel() {
+        return colorsPanel;
     }
 
     /** The states of the body's switched parts ({@code BodyState}), empty while a new body is not stored. */
@@ -514,6 +573,7 @@ public class BodyDialog extends Dialog {
                     try {
                         bodyService.deleteOutfit(body, outfit.id());
                         showOutfits();
+                        showColors();
                     } catch (Exception ex) {
                         UIUtils.internalServerError(loc, ex);
                     }
@@ -557,6 +617,7 @@ public class BodyDialog extends Dialog {
             OutfitDialog dialog = new OutfitDialog(body, profile, model, outfit, () -> {
                 showOutfits();
                 showDescription(model);
+                showColors();
             });
             dialog.create();
             dialog.open();
@@ -634,6 +695,7 @@ public class BodyDialog extends Dialog {
         if (model != null && !Boolean.TRUE.equals(previewChoice.getValue())) {
             viewer.setToggles(AppearancePanel.toggles(model, BodyState.toggles(model, partStates())));
         }
+        showColors();
     }
 
     /** The choice of the state of a part, by the part's id, for tests. */

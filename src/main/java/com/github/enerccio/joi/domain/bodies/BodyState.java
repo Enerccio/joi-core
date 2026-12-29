@@ -16,7 +16,7 @@ import java.util.Map;
  * <p>
  * An outfit sets toggles, parts or not: they are kept in the same map under {@code @<the toggle's id>} ({@link #OUTFIT})
  * with the state {@link DescribedPart#SHOWN} or {@link DescribedPart#HIDDEN}. They come under the parts: a part
- * switched after the outfit was put on is what it was switched to.
+ * switched after the outfit was put on is what it was switched to. The outfit itself is under {@link #WORN}.
  */
 public final class BodyState {
 
@@ -24,6 +24,12 @@ public final class BodyState {
 
     /** The prefix of the key of a toggle an outfit set: {@code @<the toggle's id>}. */
     public static final String OUTFIT = "@";
+
+    /**
+     * The key of the outfit put on last, its id the value. It tells apart outfits of the same toggles in other colours, and
+     * whose colours the body has: they stay when a part is switched after it, until another outfit is put on.
+     */
+    public static final String WORN = "#outfit";
 
     private BodyState() {
     }
@@ -112,6 +118,7 @@ public final class BodyState {
      */
     public static Map<String, String> wearing(Outfit outfit) {
         Map<String, String> states = new LinkedHashMap<>();
+        states.put(WORN, outfit.id());
         outfit.toggles().forEach((id, shown) -> states.put(OUTFIT + id, shown ? DescribedPart.SHOWN : DescribedPart.HIDDEN));
         return states;
     }

@@ -445,6 +445,11 @@ Answer with the description only, no JSON and no preface: what she wears and how
         return text.toString();
     }
 
+    /** What is added when a part that was switched is not seen because others are worn over it. */
+    public String partCovered(List<String> covering) {
+        return "It is not seen under " + String.join(", ", covering) + (covering.size() == 1 ? ": that has" : ": these have") + " to come off first.";
+    }
+
     /**
      * The section of her system prompt about the body she is in ({@code BodyTemplateData}, the master's {@code {{#body}}}): what stays the
      * same while she is in it. What she wears, how she looks and her stance are {@link #bodyState()}, in the newest message.

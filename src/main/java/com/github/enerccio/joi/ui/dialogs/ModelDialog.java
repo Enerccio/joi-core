@@ -135,6 +135,9 @@ public class ModelDialog extends Dialog {
     private AppearancePanel appearancePanel;
     private com.github.enerccio.joi.ui.bodies.ToggleGroupsPanel groupsPanel;
     private SpringBonesPanel springsPanel;
+    private com.github.enerccio.joi.ui.bodies.ColorsPanel colorsPanel;
+    /** The row of each toggle, by its id. */
+    private final java.util.Map<String, HorizontalLayout> rowOfToggle = new java.util.LinkedHashMap<>();
     private Anchor exportDownload;
     private Button cleanupButton;
     private boolean exporting;
@@ -190,8 +193,18 @@ public class ModelDialog extends Dialog {
                     + String.format("%,d triangles · %d meshes · %d materials", e.getTriangles(), e.getMeshes(), e.getMaterials()));
             // the preview shows the model in its default state, as the boxes of the toggles say
             viewer.setToggles(AppearancePanel.defaultToggles(model));
+            viewer.setColors(com.github.enerccio.joi.domain.bodies.ModelColors.of(model));
         });
         viewer.addErrorListener(e -> previewInfo.setText(e.getMessage()));
+        viewer.addPickedListener(this::picked);
+        colorsPanel = new com.github.enerccio.joi.ui.bodies.ColorsPanel(J_L.MSG_MODEL_COLORS_HINT, viewer::setColors, colors -> {
+            model.setColorMap(colors);
+            store();
+        }, groups -> {
+            model.setColorGroups(com.github.enerccio.joi.domain.bodies.ColorGroup.toJson(groups));
+            store();
+        });
+        sidebar.add(colorsPanel.create());
         springsPanel = new SpringBonesPanel(() -> model, stored -> model = stored, this::springsApplied, viewer);
         sidebar.add(springsPanel.create());
         appearancePanel = new AppearancePanel(viewer, () -> model, this::previewBodyFile, this::reloadModel);
@@ -204,7 +217,9 @@ public class ModelDialog extends Dialog {
                 showPreview();
             }
         });
-        VerticalLayout previewColumn = new VerticalLayout(previewChoice, viewer);
+        Span pickHint = new Span(loc.getValue(J_L.MSG_PICK_HINT));
+        pickHint.addClassName(CssStyles.HINT_TEXT);
+        VerticalLayout previewColumn = new VerticalLayout(previewChoice, viewer, pickHint);
         previewColumn.setPadding(false);
         previewColumn.setSpacing(false);
         previewColumn.addClassName(JoiCssStyles.MODEL_VIEWER);
@@ -334,6 +349,24 @@ public class ModelDialog extends Dialog {
         capabilities.setPadding(false);
     }
 
+    /** The part clicked on the model: its rows (the toggle, the colour of its material) marked and shown. */
+    private void picked(ModelViewer.PickedEvent event) {
+        ModelCapabilities read = ModelCapabilities.fromJson(model.getCapabilities());
+        List<String> ids = read == null ? List.of() : event.toggles(model.kept(read).toggles());
+        ModelViewer.mark(rowOfToggle, ids);
+        // with the colours open the click is for a colour: that row is scrolled to last
+        colorsPanel.pick(event.getMaterial());
+        previewInfo.setText(String.format(loc.getValue(J_L.MSG_PICKED), java.util.stream.Stream.concat(read == null ? java.util.stream.Stream.empty()
+                : read.toggles().stream().filter(toggle -> ids.contains(toggle.id())).map(model::toggleName),
+                java.util.stream.Stream.ofNullable(event.getMaterial())).distinct().collect(java.util.stream.Collectors.joining(" · "))));
+    }
+
+    /** The colours of the materials; read from the file, so a model converted long ago has them too. */
+    private void showColors() throws Exception {
+        colorsPanel.show(com.github.enerccio.joi.domain.bodies.ModelColors.materials(model, model.getId() == null ? null : modelService.bodyFile(model)),
+                model.colorGroups(), com.github.enerccio.joi.domain.bodies.ModelColors.author(model), model.colorMap());
+    }
+
     /** What the model can do: its rig, expressions to try, toggles to try and to name. */
     private void showCapabilities() throws Exception {
         // read again on each opening (only the JSON of the VRM): what was stored by an older version is brought up to date
@@ -344,6 +377,7 @@ public class ModelDialog extends Dialog {
         ModelCapabilities read = ModelCapabilities.fromJson(model.getCapabilities());
         expressionButtons.removeAll();
         toggleRows.removeAll();
+        rowOfToggle.clear();
         triedExpression = null;
         capabilities.setVisible(model.getId() != null && model.getFormat() != null);
         if (read == null) {
@@ -434,7 +468,22 @@ public class ModelDialog extends Dialog {
             Button remove = new Button(loc.getValue(J_L.LABEL_REMOVE_TOGGLE), e -> setRemoved(toggle.id(), true));
             remove.addThemeVariants(com.vaadin.flow.component.button.ButtonVariant.LUMO_SMALL, com.vaadin.flow.component.button.ButtonVariant.LUMO_TERTIARY);
             remove.setTooltipText(loc.getValue(J_L.MSG_REMOVE_TOGGLE_HINT));
-            HorizontalLayout row = new HorizontalLayout(shown, name, describe, auto, remove, partOf);
+            // what is worn over it: she takes that off first, and the close-ups are taken without it
+            com.vaadin.flow.component.combobox.MultiSelectComboBox<String> coveredBy = new com.vaadin.flow.component.combobox.MultiSelectComboBox<>(
+                    loc.getValue(J_L.LABEL_TOGGLE_COVERED_BY));
+            coveredBy.setTooltipText(loc.getValue(J_L.MSG_TOGGLE_COVERED_BY_HINT));
+            List<String> over = kept.stream().map(ModelCapabilities.Toggle::id)
+                    .filter(id -> !id.equals(toggle.id()) && !tree.isAbove(id, toggle.id())).toList();
+            coveredBy.setItems(over);
+            coveredBy.setItemLabelGenerator(id -> names.getOrDefault(id, id));
+            coveredBy.setValue(model.toggleCoverMap().getOrDefault(toggle.id(), List.of()).stream().filter(over::contains).toList());
+            coveredBy.addValueChangeListener(e -> {
+                if (e.isFromClient()) {
+                    setCoveredBy(toggle.id(), e.getValue());
+                }
+            });
+            HorizontalLayout row = new HorizontalLayout(shown, name, describe, auto, remove, partOf, coveredBy);
+            rowOfToggle.put(toggle.id(), row);
             row.addClassName(JoiCssStyles.TOGGLE_ROW);
             if (tree.depth(toggle.id()) > 0) {
                 row.addClassName(JoiCssStyles.TOGGLE_DEPTH + Math.min(3, tree.depth(toggle.id())));
@@ -502,6 +551,19 @@ public class ModelDialog extends Dialog {
             UIUtils.internalServerError(loc, e);
         }
         viewer.setToggles(AppearancePanel.defaultToggles(model));
+        appearancePanel.show();
+    }
+
+    /** What covers the toggle was chosen: stored. */
+    void setCoveredBy(String id, java.util.Collection<String> covering) {
+        java.util.Map<String, List<String>> covers = model.toggleCoverMap();
+        if (covering.isEmpty()) {
+            covers.remove(id);
+        } else {
+            covers.put(id, List.copyOf(covering));
+        }
+        model.setToggleCoverMap(covers);
+        store();
         appearancePanel.show();
     }
 
@@ -672,6 +734,9 @@ public class ModelDialog extends Dialog {
                 stored.setDefaultState(model.getDefaultState());
                 stored.setToggleGroups(model.getToggleGroups());
                 stored.setToggleParents(model.getToggleParents());
+                stored.setToggleCovers(model.getToggleCovers());
+                stored.setColors(model.getColors());
+                stored.setColorGroups(model.getColorGroups());
                 if (model.getCapabilities() != null) {
                     stored.setCapabilities(model.getCapabilities());
                 }
@@ -791,6 +856,7 @@ public class ModelDialog extends Dialog {
         showPreview();
         showExport();
         showCapabilities();
+        showColors();
         springsPanel.show();
         appearancePanel.show();
     }
@@ -1117,6 +1183,11 @@ public class ModelDialog extends Dialog {
     /** The mesh checklist, for tests. */
     CheckboxGroup<String> getMeshes() {
         return meshes;
+    }
+
+    /** The colours of the materials, for tests. */
+    public com.github.enerccio.joi.ui.bodies.ColorsPanel getColorsPanel() {
+        return colorsPanel;
     }
 
     /** How she looks in the model, for tests. */

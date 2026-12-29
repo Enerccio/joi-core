@@ -1,5 +1,7 @@
 package com.github.enerccio.joi.ui.dialogs;
 
+import com.github.enerccio.joi.domain.bodies.MaterialColor;
+import com.github.enerccio.joi.domain.bodies.ColorGroup;
 import com.github.enerccio.joi.domain.bodies.ModelFileException;
 import com.github.enerccio.joi.domain.bodies.ModelFiles;
 import com.github.enerccio.joi.domain.bodies.UnityFixtures;
@@ -196,5 +198,32 @@ class ModelDialogTest extends PlatformTestBase {
         dialog.uploadedForTest(file, "notes.txt");
         assertThat(file).doesNotExist();
         assertThat(modelService.findAllByName()).isEmpty();
+    }
+
+    @Test
+    void materialsAreColouredAloneOrTogetherAndTheColoursAreStored() throws Exception {
+        File source = UnityFixtures.glb(Files.createTempDirectory("vrm").resolve("m.vrm").toFile(), """
+                {"nodes": [{"name": "Body", "mesh": 0}], "materials": [{"name": "Hair"}, {"name": "Tail"}, {"name": "Eyes", "emissiveFactor": [1, 1, 1]}],
+                 "meshes": [{"primitives": [{"material": 0}, {"material": 1}, {"material": 2}]}], "extensions": {"VRMC_vrm": {}}}""");
+        ModelDialog dialog = dialog(new Model());
+        dialog.uploadedForTest(upload("Mira.vrm", Files.readAllBytes(source.toPath())), "Mira.vrm");
+        var panel = dialog.getColorsPanel();
+        assertThat(panel.rowIds()).containsExactly("Eyes", "Hair", "Tail");
+
+        panel.setColor("Hair", color -> color.withHue(90.0));
+        Model stored = modelService.find(dialog.getModel().getId());
+        MaterialColor turned = MaterialColor.NONE.withHue(90.0);
+        assertThat(stored.colorMap()).containsExactly(java.util.Map.entry("Hair", turned));
+
+        // a group is one row, and who joins it takes its colour
+        stored.setColorGroups(ColorGroup.toJson(java.util.List.of(new ColorGroup("g1", "Fur", java.util.List.of("Hair", "Tail")))));
+        dialog = dialog(modelService.save(stored));
+        panel = dialog.getColorsPanel();
+        assertThat(panel.rowIds()).containsExactly("g1", "Eyes");
+        panel.setColor("g1", color -> color.withTint("#ff0000"));
+        MaterialColor both = turned.withTint("#ff0000");
+        assertThat(modelService.find(stored.getId()).colorMap()).isEqualTo(java.util.Map.of("Hair", both, "Tail", both));
+        panel.reset("g1");
+        assertThat(modelService.find(stored.getId()).getColors()).isNull();
     }
 }

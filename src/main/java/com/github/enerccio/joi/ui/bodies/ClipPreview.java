@@ -49,6 +49,8 @@ public class ClipPreview extends VerticalLayout {
     private static final String LAST_BODY = "joi.clip-preview-body";
 
     @Autowired
+    private com.github.enerccio.joi.domain.service.BodyService bodyService;
+    @Autowired
     private Localization loc;
 
     @Autowired
@@ -386,6 +388,7 @@ public class ClipPreview extends VerticalLayout {
             if (body != null && body.getModel() != null) {
                 Model model = modelService.find(body.getModel().getId());
                 viewer.setToggles(AppearancePanel.toggles(model, BodyState.toggles(model, body.partStateMap())));
+                viewer.setColors(bodyService.colors(body, null));
             }
         } catch (Exception e) {
             UIUtils.internalServerError(loc, e);

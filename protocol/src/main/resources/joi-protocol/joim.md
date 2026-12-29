@@ -54,6 +54,9 @@ caches by, so a new description doesn't send the VRM again.
     "defaultState": {"mesh:Scarf": true},
     "toggleGroups": [],
     "toggleParents": {"key:Bodysuit/Hide Panties": "mesh:Bodysuit"},
+    "toggleCovers": {"mesh:Feet": ["mesh:Socks"], "mesh:Socks": ["mesh:Boots"]},
+    "colors": {"Hair": {"hue": 40, "saturation": 1.2, "brightness": 0.9, "tint": "#ffddcc", "glow": -30}},
+    "colorGroups": [{"id": "<uuid>", "name": "fur", "materials": ["Hair", "Tail"]}],
     "groupSentences": {"<group id>:<state id>": "…"},
     "privateAppearance": "You are …",
     "privatePartShown": {"key:Headgear/Hide Halo": "…"},
@@ -84,6 +87,14 @@ model with them off, and each one on adds its sentence.
 
 `toggleParents` is what the user changed in the tree of toggles (a toggle's id → the id of the toggle it is part of,
 `""` for none); a toggle not in it is part of the toggle of its mesh, if it is a shape key.
+
+`toggleCovers` is what covers what: a toggle's id → the ids of the toggles that have to be off for it to be seen, one step of the
+chain (the boots cover the feet through the socks).
+
+`colors` is how the user coloured the materials, by the material's name in the VRM: degrees the hue is turned by (`hue`, and `glow` for
+what glows), factors (`saturation`, `brightness`), a colour it is multiplied with (`tint`). A value left out changes nothing; `{}`
+is the material as it comes. A material not in it has the author's own colour, `color` of the material in `conversion.report`, if any.
+`colorGroups` are materials the dialogs colour together. The three are written only when the user set them.
 
 `privateAppearance`, `privatePartShown`, `privatePartHidden` and `privateGroupSentences` are the private versions of
 `appearance` and the sentences, same keys: what she reads in privacy mode instead (a missing or blank one: the public

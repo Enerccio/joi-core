@@ -6,6 +6,10 @@
 // Methods (the dialog tries what the model can do): setExpression(name, weight), setMeshVisible(name, visible),
 // setMorph(mesh, key, weight), setToggles(json), setSway(on) (turns her from side to side, to see the spring bones move);
 // they act on the model shown, nothing happens before it is.
+// setColors(json) colours the model's materials: [{material, hue, saturation, brightness, tint, glow}] (see BodyColor.schema.json); a
+// material not in it is as it comes. The colours stay for the model shown next, until they are set again.
+// A click with Ctrl (or Command) held picks the part under the mouse: "part-picked" ({json}: {meshes: the names of the mesh and of what it
+// is in, keys: the shape keys that move that spot, material}).
 // takeSnapshots(request) renders the snapshots of a model (a close-up of each part described apart in each of its
 // states from the default state, then the whole model bare: the layers of her look off) for the "snapshot-target" URL.
 // takePhoto(request) takes one picture of her as she is posed, for a photo she sends (renderer/photo.html): see there.
@@ -62,6 +66,11 @@ const SHOTS = [
   {name: 'face-front', angle: 0, face: true},
   {name: 'face-three-quarter', angle: 35, face: true}
 ];
+
+/** Whether the node is a mesh of the file: a mesh, or the group the loader makes of one with several materials. */
+function isMeshNode(node) {
+  return node.isMesh === true || node.isGroup === true;
+}
 
 /** A background that goes from the first colour (above) to the second. */
 function gradient([top, bottom]) {
@@ -168,7 +177,63 @@ class JoiModelViewer extends HTMLElement {
     this._fit();
     this._dressCutout();
     this.setDragMoves(this._dragMoves);
+    this._listenForPicks(renderer.domElement);
     renderer.setAnimationLoop(() => this._frame());
+  }
+
+  /** A click with Ctrl or Command that did not drag picks a part (macOS makes no "click" of one with Ctrl, so the pointer is watched). */
+  _listenForPicks(canvas) {
+    let down = null;
+    canvas.addEventListener('pointerdown', event => {
+      down = event.button === 0 && (event.ctrlKey || event.metaKey) ? {x: event.clientX, y: event.clientY} : null;
+    });
+    canvas.addEventListener('pointerup', event => {
+      if (down && Math.hypot(event.clientX - down.x, event.clientY - down.y) < 5) {
+        this._pick(event);
+      }
+      down = null;
+    });
+  }
+
+  _pick(event) {
+    if (!this._model) {
+      return;
+    }
+    const bounds = this._renderer.domElement.getBoundingClientRect();
+    const at = new THREE.Vector2((event.clientX - bounds.left) / bounds.width * 2 - 1, 1 - (event.clientY - bounds.top) / bounds.height * 2);
+    const caster = new THREE.Raycaster();
+    caster.setFromCamera(at, this._camera);
+    const meshes = [];
+    this._model.traverseVisible(node => {
+      if (node.isMesh) {
+        // the bounds kept are of the pose she was in when they were measured
+        node.boundingSphere = null;
+        node.boundingBox = null;
+        meshes.push(node);
+      }
+    });
+    const hit = caster.intersectObjects(meshes, false)[0];
+    if (!hit) {
+      return;
+    }
+    // the loader cleans the names of the nodes (and splits a mesh of several materials): the file's own is in userData, so those
+    // come first; a bone above the mesh may have the name of another mesh
+    const nodes = [];
+    for (let node = hit.object; node && node !== this._model.parent; node = node.parent) {
+      if (isMeshNode(node)) {
+        nodes.push(node);
+      }
+    }
+    const names = [...new Set([...nodes.map(node => node.userData.name), ...nodes.map(node => node.name)].filter(name => name))];
+    const morphs = hit.object.geometry.morphAttributes.position || [];
+    const keys = Object.entries(hit.object.morphTargetDictionary || {}).filter(([, index]) => {
+      const moves = morphs[index];
+      return moves && [hit.face.a, hit.face.b, hit.face.c].some(i => Math.abs(moves.getX(i)) + Math.abs(moves.getY(i)) + Math.abs(moves.getZ(i)) > 1e-5);
+    }).map(([name]) => name);
+    const material = Array.isArray(hit.object.material) ? hit.object.material[hit.face.materialIndex] || hit.object.material[0] : hit.object.material;
+    this.dispatchEvent(new CustomEvent('part-picked', {
+      detail: {json: JSON.stringify({meshes: names, keys, material: material && material.name ? material.name.replace(/ \(Outline\)$/, '') : null})}
+    }));
   }
 
   _fit() {
@@ -1084,6 +1149,31 @@ class JoiModelViewer extends HTMLElement {
     this._applyToggles(togglesJson ? JSON.parse(togglesJson) : []);
   }
 
+  /** Colours the materials of the model, by their names (see the top of the file). */
+  setColors(colorsJson) {
+    this._colors = colorsJson ? JSON.parse(colorsJson) : [];
+    this._applyColors();
+  }
+
+  _applyColors() {
+    if (!this._model) {
+      return;
+    }
+    const byName = new Map((this._colors || []).map(color => [color.material, color]));
+    const seen = new Set();
+    this._model.traverse(node => {
+      if (node.isMesh) {
+        (Array.isArray(node.material) ? node.material : [node.material]).forEach(material => {
+          if (material && !seen.has(material)) {
+            seen.add(material);
+            // three-vrm draws the outline of an MToon material with a copy of it
+            recolor(material, byName.get(material.name) || byName.get(material.name.replace(/ \(Outline\)$/, '')));
+          }
+        });
+      }
+    });
+  }
+
   /** The id of a toggle as the server has it. */
   _toggleId(toggle) {
     return toggle.key ? 'key:' + toggle.mesh + '/' + toggle.key : 'mesh:' + toggle.mesh;
@@ -1118,7 +1208,8 @@ class JoiModelViewer extends HTMLElement {
    *
    * @param requestJson {base: [{mesh, key, hides, shown}] (the default state of every toggle), bare: (the same with the
    *                    layers of her look off, for the full shots; base when absent), parts: [{index,
-   *                    toggles: [{mesh, key, hides}], states: [[shown of each toggle]]}]}
+   *                    toggles: [{mesh, key, hides}], states: [[shown of each toggle]], without: [the ids of the toggles
+   *                    that cover it, off in its close-ups]}]}
    */
   async takeSnapshots(requestJson) {
     try {
@@ -1494,6 +1585,9 @@ class JoiModelViewer extends HTMLElement {
             if (states.has(id)) {
               return {...toggle, shown: states.get(id)};
             }
+            if ((part.without || []).includes(id)) {
+              return {...toggle, shown: false}; // it would be in the way: the socks and the boots over the feet
+            }
             return related.has(id) && !own.has(id) ? {...toggle, shown: true} : toggle;
           }));
           images.push(this._shoot(camera, 'part-' + part.index + '-' + index, target, distance, angle));
@@ -1620,18 +1714,35 @@ class JoiModelViewer extends HTMLElement {
     return new THREE.Vector3(center.x, box.max.y - size.y * 0.08, center.z);
   }
 
-  /** The node of the model with the name; glTF names are sanitized by the loader ("Body Base" → "Body_Base"). */
+  /**
+   * The mesh of the model with the name, never a bone of the same name. The loader cleans the names ("Body Base" → "Body_Base") and makes
+   * them unique (the mesh "Tongue" beside a bone "Tongue" → "Tongue_1"); the file's own name is in userData.
+   */
   _node(name) {
     if (!this._model) {
       return null;
     }
-    return this._model.getObjectByName(name) || this._model.getObjectByName(THREE.PropertyBinding.sanitizeNodeName(name));
+    const clean = THREE.PropertyBinding.sanitizeNodeName(name);
+    let own = null;
+    let named = null;
+    let holder = null;
+    this._model.traverse(node => {
+      const same = node.name === name || node.name === clean;
+      if (isMeshNode(node)) {
+        own = own || (node.userData.name === name ? node : null);
+        named = named || (same ? node : null);
+      } else if ((same || node.userData.name === name) && node.children.some(child => child.isMesh)) {
+        holder = holder || node;
+      }
+    });
+    return own || named || holder;
   }
 
   _show(object) {
     this._model = object;
     this._vrm = object.userData.joiVrm || null;
     this._scene.add(object);
+    this._applyColors();
 
     const box = new THREE.Box3().setFromObject(object);
     const size = box.getSize(new THREE.Vector3());
@@ -1741,6 +1852,91 @@ class JoiModelViewer extends HTMLElement {
     this._renderer.domElement.remove();
     this._renderer = null;
   }
+}
+
+// what recolor() adds to a material's fragment shader: joiColor is (hue in turns, saturation, brightness, hue of the glow in turns)
+const RECOLOR = `
+uniform vec4 joiColor;
+uniform vec3 joiTint;
+vec3 joiToSrgb(vec3 c) {
+  return mix(c * 12.92, 1.055 * pow(max(c, vec3(0.0)), vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), c));
+}
+vec3 joiToLinear(vec3 c) {
+  return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), c));
+}
+vec3 joiToHsv(vec3 c) {
+  vec4 p = mix(vec4(c.bg, -1.0, 2.0 / 3.0), vec4(c.gb, 0.0, -1.0 / 3.0), step(c.b, c.g));
+  vec4 q = mix(vec4(p.xyw, c.r), vec4(c.r, p.yzx), step(p.x, c.r));
+  float d = q.x - min(q.w, q.y);
+  return vec3(abs(q.z + (q.w - q.y) / (6.0 * d + 1.0e-5)), d / (q.x + 1.0e-5), q.x);
+}
+vec3 joiToRgb(vec3 c) {
+  return c.z * mix(vec3(1.0), clamp(abs(fract(c.xxx + vec3(1.0, 2.0 / 3.0, 1.0 / 3.0)) * 6.0 - 3.0) - 1.0, 0.0, 1.0), c.y);
+}
+vec3 joiRecolor(vec3 color) {
+  vec3 hsv = joiToHsv(joiToSrgb(clamp(color, 0.0, 1.0)));
+  hsv = vec3(fract(hsv.x + joiColor.x), clamp(hsv.y * joiColor.y, 0.0, 1.0), clamp(hsv.z * joiColor.z, 0.0, 1.0));
+  return joiToLinear(joiToRgb(hsv)) * joiTint;
+}
+vec3 joiGlow(vec3 color) {
+  // a glow may be brighter than white
+  float strength = max(1.0, max(color.r, max(color.g, color.b)));
+  vec3 hsv = joiToHsv(joiToSrgb(max(color, vec3(0.0)) / strength));
+  return joiToLinear(joiToRgb(vec3(fract(hsv.x + joiColor.w), hsv.yz))) * strength;
+}
+`;
+
+/** The fragment shader with the colours in it; the same when it is not one of a lit, an unlit or an MToon material. */
+function recoloredShader(shader) {
+  const toon = shader.includes('MToonMaterial material;');
+  // MToon has a colour in the light and one in the shade: both are coloured, or the shade would keep the old one
+  const edits = toon ? [
+    ['MToonMaterial material;', 'totalEmissiveRadiance = joiGlow(totalEmissiveRadiance);\n  MToonMaterial material;'],
+    ['material.diffuseColor = diffuseColor.rgb;', 'material.diffuseColor = joiRecolor(diffuseColor.rgb);'],
+    ['material.shadingShift = shadingShiftFactor;', 'material.shadeColor = joiRecolor(material.shadeColor);\n  material.shadingShift = shadingShiftFactor;']
+  ] : [
+    ['#include <color_fragment>', '#include <color_fragment>\n  diffuseColor.rgb = joiRecolor(diffuseColor.rgb);'],
+    ['#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance = joiGlow(totalEmissiveRadiance);']
+  ];
+  const start = shader.lastIndexOf('void main()');
+  if (start < 0) {
+    return shader;
+  }
+  let main = shader.slice(start);
+  edits.forEach(([from, to]) => {
+    main = main.replace(from, to);
+  });
+  return shader.slice(0, start) + RECOLOR + main;
+}
+
+/**
+ * Colours a material as `color` says, undefined for as it comes. Its shader is made anew the first time only: after that a
+ * colour is a uniform, so a slider that is dragged costs nothing.
+ */
+function recolor(material, color) {
+  let uniforms = material.userData.joiColors;
+  if (!uniforms) {
+    if (!color) {
+      return;
+    }
+    uniforms = {joiColor: {value: new THREE.Vector4(0, 1, 1, 0)}, joiTint: {value: new THREE.Color(1, 1, 1)}};
+    // not enumerable: a clone of the material copies its userData as JSON
+    Object.defineProperty(material.userData, 'joiColors', {value: uniforms});
+    const compile = material.onBeforeCompile;
+    const key = material.customProgramCacheKey;
+    material.onBeforeCompile = function (shader, renderer) {
+      compile.call(this, shader, renderer);
+      Object.assign(shader.uniforms, uniforms);
+      shader.fragmentShader = recoloredShader(shader.fragmentShader);
+    };
+    material.customProgramCacheKey = function () {
+      return key.call(this) + '|joi-colors';
+    };
+    material.needsUpdate = true;
+  }
+  const {hue = 0, saturation = 1, brightness = 1, tint = null, glow = 0} = color || {};
+  uniforms.joiColor.value.set(hue / 360, saturation, brightness, glow / 360);
+  uniforms.joiTint.value.set(tint || '#ffffff');
 }
 
 /** Every texture of a model's materials, also those an MToon material keeps only in its uniforms. */

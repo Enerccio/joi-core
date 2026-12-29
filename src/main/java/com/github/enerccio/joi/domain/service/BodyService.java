@@ -225,6 +225,18 @@ public interface BodyService extends ExtendableService<Body, BodyRepository> {
      */
     Body linkAnimations(Body body, File joia, String fingerprint, String hash) throws Exception;
 
+    /**
+     * The colours of the materials of the body's model as they are now in the profile (null for the default one): the
+     * model's, the body's over them, then those of the outfit put on last ({@code ModelColors}).
+     */
+    java.util.Map<String, com.github.enerccio.joi.domain.bodies.MaterialColor> colors(Body body, String profile) throws Exception;
+
+    /** Of these colours the ones the outfit put on last brings; empty for none. */
+    java.util.Map<String, com.github.enerccio.joi.domain.bodies.MaterialColor> outfitColors(Body body, String profile) throws Exception;
+
+    /** Stores the colours the body has of its own, over its model's (by the material's name; empty for none); the nodes are told. */
+    Body setColors(Body body, java.util.Map<String, com.github.enerccio.joi.domain.bodies.MaterialColor> colors) throws Exception;
+
     // ----------------------------------------------------------------------------------------------------------------
     // outfits: presets of the body's toggles, with a description
     // ----------------------------------------------------------------------------------------------------------------
@@ -251,7 +263,7 @@ public interface BodyService extends ExtendableService<Body, BodyRepository> {
     Outfit addOutfit(Body body, String profile, String name, String description, java.util.Map<String, Boolean> toggles) throws Exception;
 
     /**
-     * Stores an outfit changed (by its id): its name, description and toggles.
+     * Stores an outfit changed (by its id): its name, description, toggles and colours.
      *
      * @throws IllegalArgumentException when the body has no such outfit, or another has the new name
      */

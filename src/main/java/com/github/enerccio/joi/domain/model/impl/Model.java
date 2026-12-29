@@ -289,6 +289,19 @@ public class Model extends ExtendableEntity {
     @Transient
     private String defaultState;
 
+    /**
+     * The colours of its materials, the user's (JSON: the material's name → {@code MaterialColor}); a material not in it is
+     * as the avatar's author coloured it ({@code ModelColors}).
+     */
+    @ExtendedAttribute
+    @Transient
+    private String colors;
+
+    /** The user's groups of materials coloured together (JSON: {@code ColorGroup}s). */
+    @ExtendedAttribute
+    @Transient
+    private String colorGroups;
+
     /** The user's groups of toggles (JSON: {@code ToggleGroup}s), described as a whole. */
     @ExtendedAttribute
     @Transient
@@ -301,6 +314,14 @@ public class Model extends ExtendableEntity {
     @ExtendedAttribute
     @Transient
     private String toggleParents;
+
+    /**
+     * What covers what (JSON: the toggle's id → the ids of the toggles that have to be off for it to be seen), the user's
+     * ({@code ToggleCovers}).
+     */
+    @ExtendedAttribute
+    @Transient
+    private String toggleCovers;
 
     /** The chains of bones that swing (JSON: {@code SpringChain}s); null until guessed at a conversion or set. */
     @ExtendedAttribute
@@ -738,6 +759,64 @@ public class Model extends ExtendableEntity {
 
     public void setDefaultState(String defaultState) {
         this.defaultState = defaultState;
+    }
+
+    public String getToggleCovers() {
+        return toggleCovers;
+    }
+
+    public void setToggleCovers(String toggleCovers) {
+        this.toggleCovers = toggleCovers;
+    }
+
+    /** The toggle's id → the ids of the toggles that cover it, as the user said (one step of the chain). */
+    public Map<String, List<String>> toggleCoverMap() {
+        if (toggleCovers == null || toggleCovers.isBlank()) {
+            return new LinkedHashMap<>();
+        }
+        try {
+            Map<String, List<String>> read = new Gson().fromJson(toggleCovers, new TypeToken<LinkedHashMap<String, List<String>>>() {
+            }.getType());
+            Map<String, List<String>> covers = read == null ? new LinkedHashMap<>() : read;
+            covers.values().removeIf(ids -> ids == null || ids.isEmpty());
+            return covers;
+        } catch (JsonParseException e) {
+            return new LinkedHashMap<>();
+        }
+    }
+
+    public void setToggleCoverMap(Map<String, List<String>> covers) {
+        this.toggleCovers = covers == null || covers.isEmpty() ? null : new Gson().toJson(covers);
+    }
+
+    public String getColors() {
+        return colors;
+    }
+
+    public void setColors(String colors) {
+        this.colors = colors;
+    }
+
+    /** The material's name → the colour the user gave it. */
+    public Map<String, com.github.enerccio.joi.domain.bodies.MaterialColor> colorMap() {
+        return com.github.enerccio.joi.domain.bodies.ModelColors.fromJson(colors);
+    }
+
+    public void setColorMap(Map<String, com.github.enerccio.joi.domain.bodies.MaterialColor> colors) {
+        this.colors = com.github.enerccio.joi.domain.bodies.ModelColors.toJson(colors);
+    }
+
+    public String getColorGroups() {
+        return colorGroups;
+    }
+
+    public void setColorGroups(String colorGroups) {
+        this.colorGroups = colorGroups;
+    }
+
+    /** The user's groups of materials. */
+    public List<com.github.enerccio.joi.domain.bodies.ColorGroup> colorGroups() {
+        return com.github.enerccio.joi.domain.bodies.ColorGroup.listFromJson(colorGroups);
     }
 
     public String getSpringChains() {

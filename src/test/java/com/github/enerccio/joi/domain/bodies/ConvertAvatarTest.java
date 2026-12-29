@@ -75,6 +75,32 @@ class ConvertAvatarTest {
                     if point.co.z > 0:
                         point.co.z += height
             body.data.shape_keys.key_blocks["Tall"].value = 1
+            # two horns on the head, two pieces of one mesh: a key that shrinks each to a point, one that shrinks them both a little, one for all
+            import bmesh
+            bm = bmesh.new()
+            for x in (-.1, .1, .5):
+                bmesh.ops.create_cube(bm, size=.04, matrix=__import__("mathutils").Matrix.Translation((x, 0, 1.7)))
+            mesh = bpy.data.meshes.new("Extras")
+            bm.to_mesh(mesh)
+            extras = bpy.data.objects.new("Extras", mesh)
+            bpy.context.collection.objects.link(extras)
+            extras.parent = arm
+            extras.vertex_groups.new(name="Head").add(range(24), 1, "REPLACE")
+            extras.modifiers.new("Armature", "ARMATURE").object = arm
+            extras.shape_key_add(name="Basis")
+            for name, pieces, scale in (("Horns", (0, 1), 0), ("Glasses", (2,), 0), ("Slim", (0, 1), .6), ("Extras", (0, 1, 2), 0)):
+                key = extras.shape_key_add(name=name, from_mix=False)
+                key.value = 0
+                for i, point in enumerate(key.data):
+                    x = (-.1, .1, .5)[i // 8]
+                    if i // 8 in pieces:
+                        point.co = (x + (point.co.x - x) * scale, point.co.y * scale, 1.7 + (point.co.z - 1.7) * scale)
+            mesh.shape_keys.key_blocks["Glasses"].value = 1
+            # a fit: a corner of a piece is pulled in to nothing, the rest of it stays
+            fit = extras.shape_key_add(name="Suit On", from_mix=False)
+            fit.value = 0
+            for i in (16, 17, 18):
+                fit.data[i].co = (.5, 0, 1.7)
             # the first faces of the garter wear its second material: Unity's slot 0
             garter = bpy.data.objects["Garter"].data
             for name in ("Material.001", "Material.002"):
@@ -187,6 +213,20 @@ class ConvertAvatarTest {
     }
 
     @Test
+    void aKeyThatShrinksAPartToNothingIsAToggle() throws Exception {
+        convert(Map.of(), "shape keys that hide a part of Extras: Horns, Glasses", "shape keys Extras 5 -> 2");
+        ModelCapabilities capabilities = ModelCapabilities.read(dir.resolve("avatar.vrm").toFile());
+        // the glasses are on the avatar put away; the key of the whole mesh is the mesh's own toggle
+        assertThat(capabilities.toggles()).filteredOn(toggle -> toggle.mesh().equals("Extras")).containsExactly(new ModelCapabilities.Toggle("Extras", null, false, true),
+                new ModelCapabilities.Toggle("Extras", "Horns", true, true), new ModelCapabilities.Toggle("Extras", "Glasses", true, false));
+
+        convert(Map.of("meshMaterials", List.of(Map.of("name", "Extras", "slots", Map.of(), "weights", Map.of("3", 100))), "hiddenInUnity", List.of()),
+                "switched off by its shape key: Extras Extras");
+        capabilities = ModelCapabilities.read(dir.resolve("avatar.vrm").toFile());
+        assertThat(capabilities.toggles()).filteredOn(toggle -> toggle.mesh().equals("Extras")).first().extracting(ModelCapabilities.Toggle::shown).isEqualTo(false);
+    }
+
+    @Test
     void transClippingIsACutOutAndTheAlphaMaskGoesIntoTheTexture() throws Exception {
         // white, with a mask that is black on its left half
         BufferedImage color = new BufferedImage(8, 8, BufferedImage.TYPE_INT_RGB);
@@ -201,7 +241,7 @@ class ConvertAvatarTest {
                 Map.of("_MainTex", "color.png", "_AlphaMask", "mask.png")));
         JsonObject json = convert(Map.of("textureDir", dir.toString(), "materialsJson",
                 Files.writeString(dir.resolve("materials.json"), new Gson().toJson(materials)).toString(), "meshMaterials",
-                List.of(Map.of("name", "Garter", "slots", Map.of("0", "a/Face.mat")),
+                List.of(Map.of("name", "Garter", "slots", Map.of("0", "a/Face.mat")), Map.of("name", "Extras", "slots", Map.of()),
                         // known by its mesh: it is renamed in Unity
                         Map.of("name", "Torso", "mesh", BODY_MESH_ID, "hidden", true, "slots", Map.of())), "meshesComplete", true), "material Face <- Face (avatar)");
         assertThat(hidden(json)).containsExactly("Body");

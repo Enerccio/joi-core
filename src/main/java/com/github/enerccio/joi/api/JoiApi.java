@@ -5,6 +5,7 @@ import com.github.enerccio.joi.domain.bodies.BodyState;
 import com.github.enerccio.joi.domain.bodies.DescribedPart;
 import com.github.enerccio.joi.domain.bodies.ToggleTree;
 import com.github.enerccio.joi.domain.bodies.ModelCapabilities;
+import com.github.enerccio.joi.domain.bodies.ModelColors;
 import com.github.enerccio.joi.domain.bodies.joim.JoimMetadata;
 import com.github.enerccio.joi.domain.chat.ChatService;
 import com.github.enerccio.joi.domain.chat.ChatImages;
@@ -385,7 +386,8 @@ public class JoiApi implements JoiApiRoute, DisposableBean {
                 body.getAnimationsResourceId(), body.getAnimationsExportedAt(), !joiaService.needsBodyExport(body));
         return new BodyInfo(body.getUuid(), StringUtils.defaultIfBlank(body.getName(), null), bodyModel(base, model),
                 bodyModel(base, model(body.getLookingGlassModel())), parts, toggles, StringUtils.defaultIfBlank(bodyService.appearance(body, profile), null),
-                new BodyAnimations(body.animationUuids() == null, animations, joia), outfits(body, profile));
+                new BodyAnimations(body.animationUuids() == null, animations, joia), outfits(body, profile),
+                model == null ? List.of() : ModelColors.wire(bodyService.colors(body, profile)));
     }
 
     /** The outfits of the body, the one she wears in the profile marked. */

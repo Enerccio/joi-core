@@ -64,6 +64,16 @@ class ModelCapabilitiesTest {
     }
 
     @Test
+    void aKeyTheConverterMarkedIsAToggleWhateverItsName() throws Exception {
+        File file = glb(dir, "marked.vrm", """
+                {"nodes": [{"name": "Body", "mesh": 0, "extras": {"joi_hide_keys": "[\\"Horns\\", \\"Glasses\\"]"}}, {"name": "Tank", "mesh": 0, "extras": {"joi_hide_keys": "?["}}],
+                 "meshes": [{"primitives": [{}], "weights": [0, 1, 0], "extras": {"targetNames": ["Horns", "Glasses", "Fit"]}}], "extensions": {"VRMC_vrm": {}}}""");
+        assertThat(ModelCapabilities.read(file).toggles()).containsExactly(new ModelCapabilities.Toggle("Body", null, false, true),
+                new ModelCapabilities.Toggle("Body", "Horns", true, true), new ModelCapabilities.Toggle("Body", "Glasses", true, false),
+                new ModelCapabilities.Toggle("Tank", null, false, true));
+    }
+
+    @Test
     void togglesHavePlainDefaultNames() {
         assertThat(new ModelCapabilities.Toggle("Headgear", "Hide Halo", true, true).defaultName()).isEqualTo("halo");
         assertThat(new ModelCapabilities.Toggle("Headgear", "Side Bangs Off", true, true).defaultName()).isEqualTo("side bangs");

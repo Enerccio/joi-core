@@ -20,8 +20,9 @@ final class UnityMaterial {
     /** The numbers the converter reads; a Poiyomi material has hundreds. */
     private static final Set<String> FLOATS = Set.of("_Mode", "_Cutoff", "_EnableEmission", "_EmissionStrength", "_Cull",
             "_AlphaForceOpaque", "_MainAlphaMaskMode", "_AlphaMaskBlendStrength", "_AlphaMaskValue", "_AlphaMaskInvert", "_AlphaMaskMode",
-            "_AlphaMaskScale", "_TransparentMode");
-    private static final Set<String> COLORS = Set.of("_Color", "_EmissionColor");
+            "_AlphaMaskScale", "_TransparentMode", "_MainColorAdjustToggle", "_MainHueShiftToggle", "_MainHueShift", "_Saturation",
+            "_MainBrightness", "_EmissionHueShiftEnabled", "_EmissionHueShift");
+    private static final Set<String> COLORS = Set.of("_Color", "_EmissionColor", "_MainTexHSVG");
 
     /**
      * lilToon is a shader for each kind of transparency, so a material tells it by the GUID of its shader (the .meta files of its repository),
@@ -75,7 +76,8 @@ final class UnityMaterial {
     /**
      * @param text    the content of the {@code .mat}
      * @param pathOf  the path of the file with a GUID, null when it is not in the source
-     * @return {@code {name, textures, colors, floats}}, null when the text is not a material
+     * @return {@code {name, textures, colors, floats, color, adjustable}} ({@code color} a {@link MaterialColor}, only when the author
+     * coloured it), null when the text is not a material
      */
     static Map<String, Object> parse(String text, Function<String, String> pathOf) {
         if (!text.contains("\nMaterial:")) {
@@ -144,7 +146,8 @@ final class UnityMaterial {
             return null;
         }
         Matcher shader = SHADER.matcher(text);
-        if (shader.find()) {
+        boolean lilToon = shader.find() && isLilToon(shader.group(1));
+        if (lilToon) {
             asPoiyomi(shader.group(1), floats);
         }
         Map<String, Object> material = new LinkedHashMap<>();
@@ -152,7 +155,45 @@ final class UnityMaterial {
         material.put("textures", textures);
         material.put("colors", colors);
         material.put("floats", floats);
+        MaterialColor color = lilToon ? lilToonColor(colors.get("_MainTexHSVG")) : poiyomiColor(floats, textures);
+        if (!color.isNone()) {
+            material.put("color", color);
+        }
+        material.put("adjustable", lilToon ? !color.isNone() : on(floats, "_MainHueShiftToggle") || on(floats, "_EmissionHueShiftEnabled"));
         return material;
+    }
+
+    private static boolean isLilToon(String shader) {
+        return LILTOON_OPAQUE.contains(shader) || LILTOON_CUTOUT.contains(shader) || LILTOON_TRANSPARENT.contains(shader) || LILTOON_MULTI.contains(shader);
+    }
+
+    private static boolean on(Map<String, Double> floats, String property) {
+        return floats.getOrDefault(property, 0.0) != 0;
+    }
+
+    /** lilToon's colour correction, a vector: the hue in turns, the saturation, the brightness (and a gamma, left out). */
+    private static MaterialColor lilToonColor(List<Double> hsvg) {
+        return hsvg == null ? MaterialColor.NONE : new MaterialColor(degrees(hsvg.get(0)), hsvg.get(1), hsvg.get(2), null, null);
+    }
+
+    /**
+     * Poiyomi's colour adjustments: the hue shift in turns, the saturation and the brightness counted from 0. With a mask they are for
+     * a part of the material only, so the whole of it is left as it comes.
+     */
+    private static MaterialColor poiyomiColor(Map<String, Double> floats, Map<String, String> textures) {
+        boolean masked = textures.containsKey("_MainColorAdjustTexture");
+        // the older versions have the hue shift without the switch of the whole section
+        boolean adjusts = !masked && floats.getOrDefault("_MainColorAdjustToggle", 1.0) != 0;
+        boolean values = adjusts && floats.containsKey("_MainColorAdjustToggle");
+        return new MaterialColor(adjusts && on(floats, "_MainHueShiftToggle") ? degrees(floats.getOrDefault("_MainHueShift", 0.0)) : null,
+                values ? 1 + floats.getOrDefault("_Saturation", 0.0) : null, values ? 1 + floats.getOrDefault("_MainBrightness", 0.0) : null, null,
+                on(floats, "_EmissionHueShiftEnabled") ? degrees(floats.getOrDefault("_EmissionHueShift", 0.0)) : null);
+    }
+
+    /** Turns in degrees, the shorter way round. */
+    private static double degrees(double turns) {
+        double degrees = (turns - Math.floor(turns)) * 360;
+        return degrees > 180 ? degrees - 360 : degrees;
     }
 
     /** Says the transparency of a lilToon material in the properties of Poiyomi, which the converter reads. */

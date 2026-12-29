@@ -2,6 +2,7 @@ package com.github.enerccio.joi.domain.service.impl;
 
 import com.github.enerccio.joi.domain.bodies.BodyState;
 import com.github.enerccio.joi.domain.bodies.ModelCapabilities;
+import com.github.enerccio.joi.domain.bodies.ModelColors;
 import com.github.enerccio.joi.domain.bodies.ToggleTree;
 import com.github.enerccio.joi.domain.collections.ModelFormat;
 import com.github.enerccio.joi.domain.model.impl.AnimationPack;
@@ -12,6 +13,7 @@ import com.github.enerccio.joi.domain.service.AnimationService;
 import com.github.enerccio.joi.domain.service.BodyCamera;
 import com.github.enerccio.joi.domain.service.BodyService;
 import com.github.enerccio.joi.domain.service.ModelService;
+import com.github.enerccio.joi.protocol.http.BodyColor;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.sun.net.httpserver.HttpExchange;
@@ -89,7 +91,7 @@ public class BodyCameraImpl implements BodyCamera {
     }
 
     /** What {@code photo.js} reads. */
-    private record Request(String model, List<JsToggle> toggles, List<String> clips, JsSequence sequence, double moment, String expression, double weight, JsPhoto photo) {
+    private record Request(String model, List<JsToggle> toggles, List<BodyColor> colors, List<String> clips, JsSequence sequence, double moment, String expression, double weight, JsPhoto photo) {
     }
 
     @Autowired
@@ -202,8 +204,8 @@ public class BodyCameraImpl implements BodyCamera {
                 sequence = new JsSequence(steps, false, pose.getEyes() == null && pose.getExpression() == null ? null : new JsFace(pose.getEyes(), pose.getExpression()));
             }
         }
-        return new Request("model.vrm", toggles(model, BodyState.toggles(model, bodyService.partStates(shot.body(), shot.profile()))), clips, sequence, MOMENT,
-                shot.expression(), EXPRESSION_WEIGHT, new JsPhoto(WIDTH, HEIGHT, shot.framing().name().toLowerCase(Locale.ROOT), shot.angle(), shot.elevation()));
+        return new Request("model.vrm", toggles(model, BodyState.toggles(model, bodyService.partStates(shot.body(), shot.profile()))),
+                ModelColors.wire(bodyService.colors(shot.body(), shot.profile())), clips, sequence, MOMENT, shot.expression(), EXPRESSION_WEIGHT, new JsPhoto(WIDTH, HEIGHT, shot.framing().name().toLowerCase(Locale.ROOT), shot.angle(), shot.elevation()));
     }
 
     private static List<JsToggle> toggles(Model model, Map<String, Boolean> shown) {

@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/Enerccio/joi/protocol/v1/BodyColor.schema.json",
+  "title": "BodyColor",
+  "description": "How a material of a body's model is coloured over its own textures (since 1.24): the renderer turns the hue, then the saturation and the brightness (in HSV, of the sRGB colour), then multiplies with the tint. The shaded colour of an MToon material is coloured alike.",
+  "type": "object",
+  "properties": {
+    "material": {
+      "type": "string",
+      "description": "The material's name in the model. A model without it ignores it."
+    },
+    "hue": {
+      "type": "number",
+      "minimum": -180,
+      "maximum": 180,
+      "description": "Degrees the hue is turned by, 0 for as it comes."
+    },
+    "saturation": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 2,
+      "description": "The factor of the saturation: 0 is grey, 1 as it comes."
+    },
+    "brightness": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 2,
+      "description": "The factor of the brightness: 0 is black, 1 as it comes."
+    },
+    "tint": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^#[0-9a-f]{6}$",
+      "description": "The colour it is multiplied with, #rrggbb; null for none. It colours white and grey, which have no hue to turn."
+    },
+    "glow": {
+      "type": "number",
+      "minimum": -180,
+      "maximum": 180,
+      "description": "Degrees the hue of what glows (the emission) is turned by."
+    }
+  },
+  "required": [
+    "material",
+    "hue",
+    "saturation",
+    "brightness",
+    "tint",
+    "glow"
+  ]
+}

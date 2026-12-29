@@ -1,5 +1,6 @@
 package com.github.enerccio.joi.ui.dialogs;
 
+import com.github.enerccio.joi.domain.bodies.MaterialColor;
 import com.github.enerccio.joi.domain.bodies.BodyState;
 import com.github.enerccio.joi.domain.bodies.ModelFiles;
 import com.github.enerccio.joi.domain.bodies.Outfit;
@@ -448,5 +449,61 @@ class BodyOutfitsTest extends PlatformTestBase {
         with.create();
         assertThat(with.getPhotoshootButton().isEnabled()).isTrue();
         assertThat(with.getPhotoshootStatus()).isEmpty();
+    }
+
+    @Test
+    void theModelTheBodyAndTheOutfitEachColourTheMaterials() throws Exception {
+        Model model = wardrobe();
+        MaterialColor red = MaterialColor.NONE.withHue(-120.0);
+        MaterialColor green = MaterialColor.NONE.withHue(120.0);
+        model.setColorMap(Map.of("Hair", red, "Cloth", red));
+        model.setDescribeToggles(List.of("mesh:Skirt"));
+        model.setDescribeTogglesChosen(true);
+        model = modelService.save(model);
+        Body body = bodyService.setColors(bodyOf(model, "Cherie"), Map.of("Hair", green));
+        assertThat(bodyService.colors(body, null)).containsEntry("Hair", green).containsEntry("Cloth", red);
+
+        // two outfits of the same toggles, told apart by the one put on
+        Outfit day = bodyService.addOutfit(body, "Day", null, shown(true, true, false));
+        Outfit night = bodyService.addOutfit(body, "Night", null, shown(true, true, false));
+        bodyService.saveOutfit(body, day.colored(Map.of("Cloth", green)));
+        bodyService.saveOutfit(body, night.colored(Map.of("Cloth", MaterialColor.NONE)).named("Night").described("Dark."));
+        assertThat(bodyService.outfits(body)).extracting(Outfit::colorMap).containsExactly(Map.of("Cloth", green), Map.of("Cloth", MaterialColor.NONE));
+        bodyService.wear(body, null, night.id());
+        assertThat(bodyService.currentOutfit(body).name()).isEqualTo("Night");
+        assertThat(bodyService.colors(body, null)).containsEntry("Cloth", MaterialColor.NONE);
+        assertThat(bodyService.wearOutfit(body, null, "Day")).startsWith("You put on Day");
+        assertThat(bodyService.colors(body, null)).containsEntry("Cloth", green).containsEntry("Hair", green);
+
+        // the skirt off: no outfit any more, what is left of it keeps its colours
+        bodyService.switchPart(body, null, "mesh:Skirt", "hidden");
+        assertThat(bodyService.currentOutfit(body)).isNull();
+        assertThat(bodyService.colors(body, null)).containsEntry("Cloth", green);
+        bodyService.deleteOutfit(body, day.id());
+        assertThat(bodyService.colors(body, null)).containsEntry("Cloth", red);
+    }
+
+    @Test
+    void sheIsToldWhatHasToComeOffForAPartToBeSeen() throws Exception {
+        Model model = wardrobe();
+        model.setDefaultStateMap(Map.of());
+        model.getPartShown().put("mesh:Skirt", "A short skirt.");
+        model.getPartShown().put("mesh:Hat", "A hat.");
+        model.getPartHidden().put("mesh:Skirt", "No skirt.");
+        model.setDescribeToggles(List.of("mesh:Hoodie", "mesh:Skirt", "mesh:Hat"));
+        model.setDescribeTogglesChosen(true);
+        // the skirt under the hoodie, the hoodie under the hat: a chain
+        model.setToggleCoverMap(Map.of("mesh:Skirt", List.of("mesh:Hoodie"), "mesh:Hoodie", List.of("mesh:Hat")));
+        Body body = bodyOf(modelService.save(model), "Cherie");
+        assertThat(bodyService.prompt(joi)).contains("skirt: shown or hidden (covered by hoodie and hat)");
+        assertThat(bodyService.state(joi)).contains("skirt (shown, under hoodie and hat)").doesNotContain("A short skirt.");
+
+        assertThat(bodyService.changePart(body, "skirt", "hidden")).contains("It is not seen under hoodie, hat: these have to come off first.");
+        assertThat(bodyService.changePart(body, "skirt", "hidden")).isEqualTo("skirt is already hidden. It is not seen under hoodie, hat: these have to come off first.");
+        assertThat(bodyService.appearance(body, null)).doesNotContain("No skirt.");
+        assertThat(bodyService.changePart(body, "hat", "hidden")).contains("hoodie is in sight again");
+        assertThat(bodyService.changePart(body, "hoodie", "hidden")).doesNotContain("come off");
+        assertThat(bodyService.appearance(body, null)).contains("No skirt.");
+        assertThat(bodyService.changePart(body, "skirt", "shown")).contains("A short skirt.").doesNotContain("come off");
     }
 }

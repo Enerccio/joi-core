@@ -117,6 +117,13 @@ public final class JoiCssStyles {
     public static final String PRIVATE_VERSION = "private-version";
     /** A row of the toggles in the model dialog: the box, the name, Describe, and, on a line of its own, what it is part of. */
     public static final String TOGGLE_ROW = "toggle-row";
+    /** The row of the part that was picked on the model. */
+    public static final String PICKED = "picked-part";
+    /** A material (or a group) in the colours of a model, a body or an outfit, its sliders inside. */
+    public static final String COLOR_ROW = "color-row";
+    public static final String COLOR_SLIDERS = "color-sliders";
+    /** A slider that turns a hue: the rainbow is its track. */
+    public static final String COLOR_HUE = "color-hue";
     /** A toggle row under others in the tree of toggles, followed by how many (1 to 3). */
     public static final String TOGGLE_DEPTH = "toggle-depth-";
     public static final String TOGGLE_GROUP = "toggle-group";

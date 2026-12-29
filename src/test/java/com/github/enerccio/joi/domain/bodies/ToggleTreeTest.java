@@ -59,4 +59,24 @@ class ToggleTreeTest {
         assertThat(looped.ancestors("mesh:Scarf").size()).isLessThan(2);
         assertThat(looped.order()).containsExactlyInAnyOrderElementsOf(CAPABILITIES.toggles().stream().map(ModelCapabilities.Toggle::id).toList());
     }
+
+    @Test
+    void whatCoversAPartIsFollowedAlongTheChain() {
+        ModelCapabilities capabilities = new ModelCapabilities("1.0", List.of(), List.of(new ModelCapabilities.Toggle("Feet", null, false, true),
+                new ModelCapabilities.Toggle("Socks", null, false, true), new ModelCapabilities.Toggle("Boots", null, false, true),
+                new ModelCapabilities.Toggle("Boots", "Hide Fur", true, true)), List.of(), List.of());
+        com.github.enerccio.joi.domain.model.impl.Model model = new com.github.enerccio.joi.domain.model.impl.Model();
+        model.setDescribeTogglesChosen(true);
+        model.setDescribeToggles(List.of("mesh:Feet", "mesh:Socks", "mesh:Boots", "key:Boots/Hide Fur"));
+        // the boots cover the feet through the socks; a loop, a mesh that is gone and what a part is part of are left out
+        model.setToggleCoverMap(java.util.Map.of("mesh:Feet", List.of("mesh:Socks", "mesh:Gone"), "mesh:Socks", List.of("mesh:Boots"),
+                "mesh:Boots", List.of("mesh:Socks"), "key:Boots/Hide Fur", List.of("mesh:Boots")));
+        ToggleCovers covers = ToggleCovers.of(model, capabilities);
+        List<DescribedPart> parts = DescribedPart.of(model, capabilities);
+        assertThat(covers.above(parts.get(0))).containsExactly("mesh:Socks", "mesh:Boots");
+        assertThat(covers.above(parts.get(1))).containsExactly("mesh:Boots");
+        assertThat(covers.above(parts.get(3))).containsExactly("mesh:Socks");
+        assertThat(covers.inTheWay(parts.get(0), java.util.Map.of("mesh:Socks", false, "mesh:Boots", true))).containsExactly("mesh:Boots");
+        assertThat(ToggleCovers.names(model, capabilities, parts, covers.above(parts.get(0)))).containsExactly("socks", "boots");
+    }
 }
