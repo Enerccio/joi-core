@@ -65,6 +65,10 @@ public class ChatServiceImpl implements ChatService, InitializingBean, Disposabl
     @Autowired
     private PersonaService personaService;
 
+    /** Of the application, when it has any. */
+    @Autowired
+    private org.springframework.beans.factory.ObjectProvider<com.github.enerccio.joi.domain.persona.MoodRules> moodRules;
+
     @Autowired
     private com.github.enerccio.joi.domain.service.ProfileService profileService;
 
@@ -549,10 +553,11 @@ public class ChatServiceImpl implements ChatService, InitializingBean, Disposabl
     @Override
     public Mood todaysMood(Joi joi) throws Exception {
         Mood current = joi.getMood() == null ? null : personaService.mood(joi.getMood());
-        if (current != null && joi.getMoodSince() != null && !joi.getMoodSince().before(dayStart(joi))) {
+        com.github.enerccio.joi.domain.persona.MoodRules rules = moodRules.getIfAvailable();
+        if (current != null && joi.getMoodSince() != null && !joi.getMoodSince().before(dayStart(joi)) && (rules == null || !rules.rollsAgain(joi))) {
             return current;
         }
-        Mood rolled = personaService.rollMood(random);
+        Mood rolled = personaService.rollMood(random, rules == null ? null : rules.weights(joi));
         joiService.saveMood(joi, rolled.key(), AppClock.now());
         moodChanged(joi);
         return rolled;

@@ -182,6 +182,8 @@ class PersonaAndSettingsTest extends PlatformTestBase {
         Random random = new Random(1);
         for (int i = 0; i < 20; i++) {
             assertThat(personaService.rollMood(random).key()).isEqualTo("grumpy");
+            assertThat(personaService.rollMood(random, java.util.Map.of("happy", 2)).key()).as("other weights").isEqualTo("happy");
+            assertThat(personaService.rollMood(random, java.util.Map.of("gone", 2, "happy", 0)).key()).as("none of them can be rolled").isEqualTo("grumpy");
         }
         MoodSetting none = new MoodSetting("grumpy");
         none.setWeight(0);

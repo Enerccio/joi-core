@@ -281,14 +281,29 @@ public class PersonaServiceImpl implements PersonaService {
     @Override
     public Mood rollMood(RandomGenerator random) throws Exception {
         List<Mood> moods = moods();
-        int total = moods.stream().mapToInt(Mood::weight).sum();
+        Mood rolled = roll(random, moods, Mood::weight);
+        if (rolled != null) {
+            return rolled;
+        }
+        Mood fallback = mood(defaults().defaultMood());
+        return fallback != null ? fallback : moods.getFirst();
+    }
+
+    @Override
+    public Mood rollMood(RandomGenerator random, Map<String, Integer> weights) throws Exception {
+        Mood rolled = weights == null ? null : roll(random, moods(), mood -> Math.max(0, weights.getOrDefault(mood.key(), 0)));
+        return rolled == null ? rollMood(random) : rolled;
+    }
+
+    /** Null when every weight is 0. */
+    private static Mood roll(RandomGenerator random, List<Mood> moods, java.util.function.ToIntFunction<Mood> weight) {
+        int total = moods.stream().mapToInt(weight).sum();
         if (total <= 0) {
-            Mood fallback = mood(defaults().defaultMood());
-            return fallback != null ? fallback : moods.getFirst();
+            return null;
         }
         int pick = random.nextInt(total);
         for (Mood mood : moods) {
-            pick -= mood.weight();
+            pick -= weight.applyAsInt(mood);
             if (pick < 0) {
                 return mood;
             }

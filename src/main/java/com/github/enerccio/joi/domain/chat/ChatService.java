@@ -249,7 +249,7 @@ public interface ChatService {
     /** Her voice actor, null for none. */
     Actor voiceActor(Joi joi) throws Exception;
 
-    /** Today's mood: the one she has since the day began ({@code dayBoundary}), else a new one rolled and stored. */
+    /** Today's mood: the one she has since the day began ({@code dayBoundary}), else a new one rolled and stored. The application can have it rolled more often and by other weights ({@code MoodRules}). */
     Mood todaysMood(Joi joi) throws Exception;
 
     /**

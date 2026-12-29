@@ -89,6 +89,9 @@ public interface PersonaService {
     /** Rolls the mood of the day by the weights; the default mood when every weight is 0. */
     Mood rollMood(RandomGenerator random) throws Exception;
 
+    /** Rolls a mood by these weights, by its key: one that is not among them is not rolled. As {@link #rollMood(RandomGenerator)} when they are null or none can be rolled. */
+    Mood rollMood(RandomGenerator random, java.util.Map<String, Integer> weights) throws Exception;
+
     /** Renders the resolved template of the field with the data (the names are set here). */
     String render(PromptField field, JoiTemplateData data) throws Exception;
 
