@@ -76,6 +76,22 @@ class ConversionSourceTest {
     }
 
     @Test
+    void aPackageWithFoldersOfOtherNamesFindsItsFilesThroughTheirMetas() throws Exception {
+        // a tool that is not Unity may name the folders anew: what refers to a file has the GUID of its .meta
+        File file = unityPackage(dir.resolve("renamed.unitypackage").toFile(),
+                new Asset("b".repeat(31) + "1", "A/avatar.fbx", new byte[1], humanoidMeta(FBX, 3, Map.of("Body", MAT))),
+                new Asset("b".repeat(31) + "2", "A/One.mat", material("One", TEX, NRM).getBytes(StandardCharsets.UTF_8), meta(MAT)),
+                new Asset("b".repeat(31) + "3", "A/one.png", new byte[1], meta(TEX)),
+                // no GUID in the .meta: the folder's
+                new Asset(NRM, "A/normal.png", new byte[1], "fileFormatVersion: 2\n"),
+                new Asset("b".repeat(31) + "4", "A/A.prefab", prefab(FBX, "-5", MAT).getBytes(StandardCharsets.UTF_8), meta(PROP)));
+        ConversionSource source = ConversionSource.unpack(file, file.getName(), dir.resolve("renamed"));
+        assertThat(source.materials().get("A/One.mat").get("textures")).isEqualTo(Map.of("_MainTex", "A/one.png", "_BumpMap", "A/normal.png"));
+        assertThat(source.materialMap("A/avatar.fbx")).isEqualTo(Map.of("Body", "A/One.mat"));
+        assertThat(source.meshMaterials("A/avatar.fbx").file()).isEqualTo("A/A.prefab");
+    }
+
+    @Test
     void aZipFindsTexturesThroughItsMetas() throws Exception {
         File zip = zip(dir.resolve("ryuu.zip").toFile(), files(
                 "ryuu/ryuu.fbx", new byte[10],

@@ -11,6 +11,7 @@ import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Enumeration;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -25,8 +26,8 @@ import java.util.zip.ZipFile;
 /**
  * The files of an upload unpacked for a conversion, in a work folder: the FBX, its {@code .meta}, the Unity materials,
  * the textures and the prefabs and scenes (they tell which mesh wears which material), at their paths in the zip or the package. A
- * package's other assets (animations, sounds, scripts) are left out. It also reads what Unity knew of them: the GUID of each file (from the {@code .meta} files, or
- * the folders of a package), so the materials find their textures and the FBX its materials.
+ * package's other assets (animations, sounds, scripts) are left out. It also reads what Unity knew of them: the GUID of each file (from its {@code .meta}; in a
+ * package without one, the folder it is stored in), so the materials find their textures and the FBX its materials.
  */
 public final class ConversionSource {
 
@@ -96,6 +97,16 @@ public final class ConversionSource {
                     copy(root, path + ".meta", in, left);
                 }
             });
+            // what refers to a file has the GUID of its .meta; the folder has the same one only when Unity itself wrote the package
+            Map<String, String> folders = new HashMap<>(paths);
+            paths.clear();
+            paths.putAll(metaGuids(root));
+            Set<String> known = new HashSet<>(paths.values());
+            folders.forEach((guid, path) -> {
+                if (!known.contains(path)) {
+                    paths.putIfAbsent(guid, path);
+                }
+            });
         } else if (ModelFiles.isZip(fileName)) {
             try (ZipFile zip = new ZipFile(upload)) {
                 for (Enumeration<? extends ZipEntry> entries = zip.entries(); entries.hasMoreElements(); ) {
@@ -109,20 +120,27 @@ public final class ConversionSource {
                     }
                 }
             }
-            try (Stream<Path> files = Files.walk(root)) {
-                for (Path meta : files.filter(p -> p.getFileName().toString().endsWith(".meta")).toList()) {
-                    Matcher matcher = GUID.matcher(Files.readString(meta, StandardCharsets.UTF_8));
-                    if (matcher.find()) {
-                        String path = root.relativize(meta).toString().replace(File.separatorChar, '/');
-                        paths.put(matcher.group(1), path.substring(0, path.length() - ".meta".length()));
-                    }
-                }
-            }
+            paths.putAll(metaGuids(root));
         } else {
             String path = safe(fileName);
             Files.copy(upload.toPath(), root.resolve(path == null ? "model.fbx" : path), StandardCopyOption.REPLACE_EXISTING);
         }
         return new ConversionSource(root, paths);
+    }
+
+    /** The paths of the unpacked files by the GUID in their {@code .meta}. */
+    private static Map<String, String> metaGuids(Path root) throws IOException {
+        Map<String, String> paths = new HashMap<>();
+        try (Stream<Path> files = Files.walk(root)) {
+            for (Path meta : files.filter(p -> p.getFileName().toString().endsWith(".meta") && Files.isRegularFile(p)).toList()) {
+                Matcher matcher = GUID.matcher(new String(Files.readAllBytes(meta), StandardCharsets.UTF_8));
+                if (matcher.find()) {
+                    String path = root.relativize(meta).toString().replace(File.separatorChar, '/');
+                    paths.put(matcher.group(1), path.substring(0, path.length() - ".meta".length()));
+                }
+            }
+        }
+        return paths;
     }
 
     /**
