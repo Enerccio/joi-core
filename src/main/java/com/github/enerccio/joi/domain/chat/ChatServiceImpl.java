@@ -364,6 +364,13 @@ public class ChatServiceImpl implements ChatService, InitializingBean, Disposabl
     }
 
     @Override
+    public List<Unanswered> unanswered(Joi joi, Conversation conversation) {
+        Place place = Place.of(joi, conversation);
+        return running.stream().filter(engine -> engine.place.equals(place) && !engine.told.get()).sorted(Comparator.comparing(engine -> engine.sent))
+                .map(engine -> new Unanswered(engine.runId, engine.input, engine.sent, engine.reply + engine.roundText)).toList();
+    }
+
+    @Override
     public boolean busy(Joi joi, Conversation conversation) {
         Place place = Place.of(joi, conversation);
         return running.stream().anyMatch(engine -> engine.place.equals(place));

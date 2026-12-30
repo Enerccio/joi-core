@@ -16,6 +16,7 @@ import com.github.enerccio.llm.commons.domain.service.SettingService;
 import com.github.enerccio.llm.commons.domain.service.TemplateService;
 import com.github.enerccio.llm.commons.loc.Language;
 import org.apache.commons.lang3.StringUtils;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 
 import java.text.Collator;
@@ -39,6 +40,9 @@ public class PersonaServiceImpl implements PersonaService {
 
     @Autowired
     private User currentUser;
+
+    @Autowired
+    private ObjectProvider<PromptInheritance> promptInheritance;
 
     @Override
     public JoiUserSetting getUserSetting() throws Exception {
@@ -75,6 +79,17 @@ public class PersonaServiceImpl implements PersonaService {
     @Override
     public String resolve(PromptField field) throws Exception {
         return field.resolve((String) null, getUserSetting(), defaults());
+    }
+
+    @Override
+    public String inherited(Joi joi, PromptField field) throws Exception {
+        PromptInheritance inheritance = joi == null || joi.getId() == null ? null : promptInheritance.getIfAvailable();
+        return field.resolve(inheritance == null ? null : inheritance.inherited(joi, field), getUserSetting(), defaults());
+    }
+
+    private String resolve(Joi joi, PromptField field) throws Exception {
+        String own = field.of(joi);
+        return StringUtils.isNotBlank(own) ? own : inherited(joi, field);
     }
 
     // ----------------------------------------------------------------------------------------------------------------
@@ -323,10 +338,15 @@ public class PersonaServiceImpl implements PersonaService {
 
     @Override
     public String render(Joi joi, PromptField field, JoiTemplateData data) throws Exception {
-        String name = StringUtils.isNotBlank(joi.getAssistantName()) ? joi.getAssistantName().strip() : assistantName();
-        String user = StringUtils.isNotBlank(joi.getUserName()) ? joi.getUserName().strip() : userName();
+        return render(joi, field, null, data);
+    }
+
+    @Override
+    public String render(Joi joi, PromptField field, String template, JoiTemplateData data) throws Exception {
+        String name = joi != null && StringUtils.isNotBlank(joi.getAssistantName()) ? joi.getAssistantName().strip() : assistantName();
+        String user = joi != null && StringUtils.isNotBlank(joi.getUserName()) ? joi.getUserName().strip() : userName();
         data.names(name, user);
-        return tidy(templateService.processTemplate(field.resolve(joi, getUserSetting(), defaults()), field.templateName(), data));
+        return tidy(templateService.processTemplate(StringUtils.isNotBlank(template) ? template : resolve(joi, field), field.templateName(), data));
     }
 
     @Override
@@ -355,8 +375,7 @@ public class PersonaServiceImpl implements PersonaService {
         // the fragments may use the names too ({{user}}), so they are templates of their own
         data.setPersonalityPrompt(personality == null ? null : fragment(personality.prompt(), "personality", data));
         data.setMood(fragment(moodText(personality, mood), "mood", data));
-        String master = StringUtils.isNotBlank(template) ? template
-                : JoiPromptField.MASTER_TEMPLATE.resolve(joi, getUserSetting(), defaults());
+        String master = StringUtils.isNotBlank(template) ? template : resolve(joi, JoiPromptField.MASTER_TEMPLATE);
         return tidy(templateService.processTemplate(master, JoiPromptField.MASTER_TEMPLATE.templateName(), data));
     }
 

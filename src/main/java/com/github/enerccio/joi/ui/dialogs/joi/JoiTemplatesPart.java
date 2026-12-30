@@ -5,6 +5,7 @@ import com.github.enerccio.joi.domain.model.impl.Joi;
 import com.github.enerccio.joi.domain.persona.JoiPromptField;
 import com.github.enerccio.joi.domain.persona.PromptField;
 import com.github.enerccio.joi.domain.persona.PromptFields;
+import com.github.enerccio.joi.domain.persona.PromptInheritance;
 import com.github.enerccio.joi.domain.service.PersonaService;
 import com.github.enerccio.joi.loc.J_L;
 import com.github.enerccio.joi.ui.dialogs.JoiDialog;
@@ -23,6 +24,7 @@ import com.vaadin.flow.component.html.Span;
 import com.vaadin.flow.component.orderedlayout.Scroller;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import org.apache.commons.lang3.StringUtils;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Configurable;
 
@@ -31,7 +33,7 @@ import java.util.Map;
 
 /**
  * The Templates tab of a {@link JoiDialog}: her own prompts ({@link PromptFields}). An empty one uses the user's
- * (else the built-in one), shown greyed out. A change is stored at once when the template is valid; an invalid one is
+ * (else the built-in one), or what the application puts between them ({@link PromptInheritance}), shown greyed out. A change is stored at once when the template is valid; an invalid one is
  * reported and not stored.
  */
 @Configurable
@@ -49,6 +51,9 @@ public class JoiTemplatesPart implements JoiDialogPart {
     @Autowired
     private PromptFields promptFields;
 
+    @Autowired
+    private ObjectProvider<PromptInheritance> promptInheritance;
+
     private final JoiDialog dialog;
     private final Map<PromptField, TextAreaPopoverComponent> areas = new LinkedHashMap<>();
     private boolean loading;
@@ -64,7 +69,8 @@ public class JoiTemplatesPart implements JoiDialogPart {
 
     @Override
     public Component create() {
-        Span hint = new Span(loc.getValue(J_L.HELP_JOI_INHERITED));
+        PromptInheritance above = promptInheritance.getIfAvailable();
+        Span hint = new Span(loc.getValue(above == null ? J_L.HELP_JOI_INHERITED : above.hint()));
         hint.addClassName(CssStyles.HINT_TEXT);
         VerticalLayout layout = new VerticalLayout(hint);
         layout.setWidthFull();
@@ -101,8 +107,8 @@ public class JoiTemplatesPart implements JoiDialogPart {
                 PromptField field = entry.getKey();
                 TextAreaPopoverComponent area = entry.getValue();
                 area.setValue(StringUtils.defaultString(field.of(joi)));
-                // what an empty one stands for: the user's, else the built-in one
-                PromptAreas.showDefault(loc, area, promptFields.dataClass(field), personaService.resolve(field));
+                // what an empty one stands for: what the application puts above her, else the user's, else the built-in one
+                PromptAreas.showDefault(loc, area, promptFields.dataClass(field), personaService.inherited(joi, field));
             }
         } finally {
             loading = false;

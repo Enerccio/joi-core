@@ -35,6 +35,14 @@ public interface PersonaService {
     /** The text of the field to use. */
     String resolve(PromptField field) throws Exception;
 
+    /**
+     * What an empty template of the character stands for: that of the links the application puts above her ({@link PromptInheritance}), else the user
+     * setting, else the built-in default.
+     *
+     * @param joi null for the user's alone
+     */
+    String inherited(Joi joi, PromptField field) throws Exception;
+
     /** The personalities, the built-in ones first in their order, then the user's own by name. */
     List<Personality> personalities() throws Exception;
 
@@ -96,10 +104,18 @@ public interface PersonaService {
     String render(PromptField field, JoiTemplateData data) throws Exception;
 
     /**
-     * Renders the template of the field resolved along the assistant's chain (hers, else the user setting, else the
-     * default) with the data, with her names.
+     * Renders the template of the field resolved along the assistant's chain (hers, else {@link #inherited})
+     * with the data, with her names.
      */
     String render(Joi joi, PromptField field, JoiTemplateData data) throws Exception;
+
+    /**
+     * Renders a text of the application's choice as the template of the field, with the character's names.
+     *
+     * @param joi      null for the user's names
+     * @param template the text, blank for the resolved one
+     */
+    String render(Joi joi, PromptField field, String template, JoiTemplateData data) throws Exception;
 
     /**
      * Renders the system prompt of a chat: the user's personality and the mood (as it sounds in that personality) are

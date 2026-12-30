@@ -11,7 +11,7 @@ import java.util.function.Function;
 
 /**
  * A prompt template, resolved along a chain like Marginalia's {@code PromptField} without the folders: the
- * assistant's own value ({@code Joi}), else the user setting, else the built-in default in the prompt language
+ * assistant's own value ({@code Joi}), else what the application puts above her ({@link PromptInheritance}), else the user setting, else the built-in default in the prompt language
  * ({@link JoiDefaults}). A blank text is not set. The core's are {@link JoiPromptField}; an application has an enum of its own
  * ({@link PromptFieldContributor}).
  */

@@ -218,7 +218,22 @@ public interface ChatService {
      */
     java.util.List<String> withdraw(Joi joi, Conversation conversation);
 
-    /** Whether a turn of the conversation (null for the only one) runs or waits. */
+    /**
+     * A turn whose reply is still to come, for a client that begins to watch in the middle of it ({@link Feed} tells only what happens from then on).
+     *
+     * @param turn its id in the feed
+     * @param text what she has written so far
+     */
+    record Unanswered(String turn, TurnInput input, Date at, String text) {
+    }
+
+    /**
+     * The turns of the conversation (null for the only one) whose reply is still to come, the oldest first. Without one whose reply is stored: it is still
+     * {@link #busy} while the reply is spoken, but {@link Feed#finished} was told.
+     */
+    java.util.List<Unanswered> unanswered(Joi joi, Conversation conversation);
+
+    /** Whether a turn of the conversation (null for the only one) runs or waits, also one whose stored reply is being spoken ({@link #unanswered}). */
     boolean busy(Joi joi, Conversation conversation);
 
     /**

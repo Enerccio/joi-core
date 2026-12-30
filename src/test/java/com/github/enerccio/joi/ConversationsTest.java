@@ -1,5 +1,6 @@
 package com.github.enerccio.joi;
 
+import com.github.enerccio.joi.domain.chat.turn.TurnEvents;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.github.enerccio.joi.domain.chat.ChatService;
 import com.github.enerccio.joi.domain.chat.turn.TurnControllerEvent;
@@ -13,20 +14,29 @@ import com.github.enerccio.joi.domain.model.impl.ChatMessage;
 import com.github.enerccio.joi.domain.model.impl.Conversation;
 import com.github.enerccio.joi.domain.model.impl.Joi;
 import com.github.enerccio.joi.domain.model.impl.Summary;
+import com.github.enerccio.joi.domain.persona.JoiPromptField;
+import com.github.enerccio.joi.domain.persona.PromptField;
+import com.github.enerccio.joi.domain.persona.PromptInheritance;
 import com.github.enerccio.joi.domain.service.ChatMessageService;
 import com.github.enerccio.joi.domain.service.ConversationService;
 import com.github.enerccio.joi.domain.service.JoiService;
 import com.github.enerccio.joi.domain.service.JoiWorkspaceService;
 import com.github.enerccio.joi.domain.service.MemoryService;
+import com.github.enerccio.joi.domain.service.PersonaService;
 import com.github.enerccio.joi.domain.service.SummarizerService;
 import com.github.enerccio.joi.domain.service.SummaryService;
 import com.github.enerccio.joi.domain.settings.FeaturesProvider;
+import com.github.enerccio.joi.domain.templates.ChatTemplateData;
+import com.github.enerccio.joi.domain.templates.SummaryEventTemplateData;
+import com.github.enerccio.joi.loc.J_L;
 import com.github.enerccio.llm.commons.domain.model.impl.AI;
 import com.github.enerccio.llm.commons.domain.service.agent.VirtualFileSystem;
 import com.github.enerccio.llm.commons.domain.service.function.FunctionDefinition;
 import com.github.enerccio.llm.commons.domain.service.function.FunctionSet;
 import com.github.enerccio.llm.commons.domain.service.inference.LLMChatMessage;
 import com.github.enerccio.llm.commons.domain.service.inference.LLMRole;
+import com.github.enerccio.llm.commons.domain.service.SettingService;
+import com.github.enerccio.llm.commons.loc.LocalizationKey;
 import com.github.enerccio.llm.commons.test.PlatformTestBase;
 import com.github.enerccio.llm.commons.test.llm.MockLLMRequest;
 import com.github.enerccio.llm.commons.test.llm.MockLLMResponse;
@@ -40,7 +50,9 @@ import org.springframework.test.context.junit.jupiter.web.SpringJUnitWebConfig;
 
 import java.time.Duration;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
@@ -53,6 +65,22 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @DirtiesContext
 @ExtendWith(CoreApplicationTest.JvmWideState.class)
 class ConversationsTest extends PlatformTestBase {
+
+    /** Templates between hers and the user's. */
+    static class Household implements PromptInheritance {
+
+        static final Map<PromptField, String> TEMPLATES = new HashMap<>();
+
+        @Override
+        public String inherited(Joi joi, PromptField field) {
+            return TEMPLATES.get(field);
+        }
+
+        @Override
+        public LocalizationKey hint() {
+            return J_L.HELP_JOI_INHERITED;
+        }
+    }
 
     /** The kind of a conversation is the name of who she talks with. */
     static class Several implements ConversationContext {
@@ -195,6 +223,35 @@ class ConversationsTest extends PlatformTestBase {
         assertThat(chatMessageService.findLatest(joi, 10)).extracting(ChatMessage::getInput).containsExactly("Hello");
         ChatMessage newest = chatMessageService.findLatest(joi, alex, 1).getFirst();
         assertThat(chatMessageService.findBefore(joi, newest, 10)).extracting(ChatMessage::getInput).containsExactly("I keep bees");
+    }
+
+    @Test
+    void aTurnIsUnansweredUntilItsReplyIsStored() throws Exception {
+        List<List<ChatService.Unanswered>> seen = new java.util.concurrent.CopyOnWriteArrayList<>();
+        List<Boolean> busy = new java.util.concurrent.CopyOnWriteArrayList<>();
+        var before = chatService.addEventListener(TurnEvents.BEFORE_STORE, (_, chain) -> {
+            seen.add(chatService.unanswered(joi, alex));
+            seen.add(chatService.unanswered(joi, sam));
+            chain.next();
+        });
+        var after = chatService.addEventListener(TurnEvents.AFTER_STORE, (_, chain) -> {
+            seen.add(chatService.unanswered(joi, alex));
+            busy.add(chatService.busy(joi, alex));
+            chain.next();
+        });
+        try {
+            say(alex, "I keep bees", "Bees, really?");
+        } finally {
+            before.unregister();
+            after.unregister();
+        }
+        assertThat(seen.get(0)).singleElement().satisfies(turn -> {
+            assertThat(turn.input().text()).isEqualTo("I keep bees");
+            assertThat(turn.text()).isEqualTo("Bees, really?");
+        });
+        assertThat(seen.get(1)).as("another conversation").isEmpty();
+        assertThat(seen.get(2)).as("stored").isEmpty();
+        assertThat(busy).as("the turn is not over").containsExactly(true);
     }
 
     @Test
@@ -507,5 +564,34 @@ class ConversationsTest extends PlatformTestBase {
         assertThatThrownBy(() -> turn.get(20, TimeUnit.SECONDS)).isInstanceOf(java.util.concurrent.CancellationException.class);
         gate.countDown();
         assertThat(chatMessageService.findLatest(joi, alex, 5)).isEmpty();
+    }
+
+    @Autowired
+    private PersonaService personaService;
+    @Autowired
+    private SettingService settingService;
+
+    @Test
+    void aTemplateCanComeFromBetweenHerAndTheUser() throws Exception {
+        JoiPromptField field = JoiPromptField.SUMMARY_EVENT;
+        Joi joi = joiService.create("Iris");
+        try {
+            assertThat(personaService.inherited(joi, field)).isEqualTo(personaService.defaults().summaryEvent());
+            var setting = personaService.getUserSetting();
+            field.setOfUser(setting, "The user's");
+            settingService.save(setting);
+            assertThat(personaService.render(joi, field, new SummaryEventTemplateData())).isEqualTo("The user's");
+            Household.TEMPLATES.put(field, "The house's, {{char}}");
+            Household.TEMPLATES.put(JoiPromptField.MASTER_TEMPLATE, "The house of {{char}}");
+            assertThat(personaService.render(joi, field, new SummaryEventTemplateData())).isEqualTo("The house's, Iris");
+            assertThat(personaService.renderChatSystemPrompt(joi, null, null, new ChatTemplateData())).isEqualTo("The house of Iris");
+            assertThat(personaService.resolve(field)).as("without a character").isEqualTo("The user's");
+            joi = joiService.update(joi, j -> field.setOf(j, "Her own"));
+            assertThat(personaService.render(joi, field, new SummaryEventTemplateData())).isEqualTo("Her own");
+            assertThat(personaService.inherited(joi, field)).isEqualTo("The house's, {{char}}");
+            assertThat(personaService.render(joi, field, "Given to {{char}}", new SummaryEventTemplateData())).isEqualTo("Given to Iris");
+        } finally {
+            Household.TEMPLATES.clear();
+        }
     }
 }
